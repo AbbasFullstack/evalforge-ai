@@ -1,6 +1,8 @@
 'use client';
 
-import { FormEvent, useState } from 'react';
+import { FormEvent, useEffect, useState } from 'react';
+
+type TestCase = { id: number; question: string; expected_answer: string; category: string; created_at: string };
 
 const workflow = [
   {
@@ -28,10 +30,61 @@ export default function Home() {
   const [expectedAnswer, setExpectedAnswer] = useState('');
   const [category, setCategory] = useState('General');
   const [notice, setNotice] = useState('');
+  const [testCases, setTestCases] = useState<TestCase[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function loadTestCases() {
+    try {
+      const res = await fetch('/api/test-cases');
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Load failed');
+      setTestCases(data.testCases || []);
+    } catch {
+      setNotice('Database se list load nahi hui. Please try again.');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => { loadTestCases(); }, []);
+
+  async function handleDelete(id: number) {
+    const res = await fetch('/api/test-cases?id=' + id, { method: 'DELETE' });
+    if (res.ok) {
+      setTestCases((prev) => prev.filter((item) => item.id !== id));
+      setNotice('Test case deleted.');
+    } else {
+      setNotice('Delete failed. Please try again.');
+    }
+  }
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setNotice('Coming in Step 2 — test cases will be saved and runnable soon.');
+    if (!question.trim() || !expectedAnswer.trim()) {
+      setNotice('Question aur expected answer dono likho.');
+      return;
+    }
+    setSaving(true);
+    setNotice('');
+    try {
+      const res = await fetch('/api/test-cases', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ question, expectedAnswer, category }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Save failed');
+      setTestCases((prev) => [data.testCase, ...prev]);
+      setQuestion('');
+      setExpectedAnswer('');
+      setCategory('General');
+      setNotice('Saved to Neon database. Refresh karke bhi rahega.');
+    } catch {
+      setNotice('Save failed. Database check karo, fake success nahi bolenge.');
+    } finally {
+      setSaving(false);
+    }
   }
 
   return (
@@ -74,13 +127,13 @@ export default function Home() {
 
       <section id="create" className="relative z-10 mx-auto grid max-w-6xl gap-8 px-5 pb-24 sm:px-8 lg:grid-cols-[1.1fr_0.9fr] lg:gap-12">
         <div>
-          <div className="mb-7 flex items-end justify-between gap-4"><div><p className="text-xs font-bold uppercase tracking-[0.2em] text-violet-300">Start the benchmark</p><h2 className="mt-3 text-3xl font-bold tracking-tight sm:text-4xl">Create a test case</h2></div><span className="hidden rounded-full border border-white/10 px-3 py-1 text-[10px] text-white/35 sm:block">UI only · Step 1</span></div>
+          <div className="mb-7 flex items-end justify-between gap-4"><div><p className="text-xs font-bold uppercase tracking-[0.2em] text-violet-300">Start the benchmark</p><h2 className="mt-3 text-3xl font-bold tracking-tight sm:text-4xl">Create a test case</h2></div><span className="hidden rounded-full border border-white/10 px-3 py-1 text-[10px] text-white/35 sm:block">Step 2 · Neon connected</span></div>
           <form onSubmit={handleSubmit} className="rounded-3xl border border-white/10 bg-white/[0.04] p-5 shadow-2xl shadow-violet-950/20 sm:p-7">
             <label className="block text-sm font-semibold text-white/80" htmlFor="question">Question</label>
             <textarea id="question" value={question} onChange={(event) => setQuestion(event.target.value)} placeholder="e.g. Explain why caching improves API performance..." className="mt-3 min-h-36 w-full resize-y rounded-2xl border border-white/10 bg-black/25 px-4 py-4 text-sm leading-6 text-white outline-none transition placeholder:text-white/25 focus:border-violet-300/50 focus:ring-4 focus:ring-violet-500/10" />
             <label className="mt-6 block text-sm font-semibold text-white/80" htmlFor="expected-answer">Expected answer</label>
             <textarea id="expected-answer" value={expectedAnswer} onChange={(event) => setExpectedAnswer(event.target.value)} placeholder="Write the key points a strong answer should include..." className="mt-3 min-h-36 w-full resize-y rounded-2xl border border-white/10 bg-black/25 px-4 py-4 text-sm leading-6 text-white outline-none transition placeholder:text-white/25 focus:border-violet-300/50 focus:ring-4 focus:ring-violet-500/10" />
-            <div className="mt-6 grid gap-4 sm:grid-cols-[1fr_auto] sm:items-end"><div><label className="block text-sm font-semibold text-white/80" htmlFor="category">Category</label><select id="category" value={category} onChange={(event) => setCategory(event.target.value)} className="mt-3 w-full appearance-none rounded-xl border border-white/10 bg-[#111115] px-4 py-3 text-sm text-white outline-none focus:border-violet-300/50"><option>General</option><option>Coding</option><option>Math</option><option>Reasoning</option></select></div><button type="submit" className="rounded-xl bg-gradient-to-r from-violet-500 to-fuchsia-500 px-6 py-3.5 text-sm font-bold shadow-lg shadow-violet-900/30 transition hover:scale-[1.02] hover:shadow-violet-500/20 active:scale-[0.98]">Save Test Case →</button></div>
+            <div className="mt-6 grid gap-4 sm:grid-cols-[1fr_auto] sm:items-end"><div><label className="block text-sm font-semibold text-white/80" htmlFor="category">Category</label><select id="category" value={category} onChange={(event) => setCategory(event.target.value)} className="mt-3 w-full appearance-none rounded-xl border border-white/10 bg-[#111115] px-4 py-3 text-sm text-white outline-none focus:border-violet-300/50"><option>General</option><option>Coding</option><option>Math</option><option>Reasoning</option></select></div><button type="submit" className="rounded-xl bg-gradient-to-r from-violet-500 to-fuchsia-500 px-6 py-3.5 text-sm font-bold shadow-lg shadow-violet-900/30 transition hover:scale-[1.02] hover:shadow-violet-500/20 active:scale-[0.98]">{saving ? 'Saving...' : 'Save Test Case'}</button></div>
             {notice && <p role="status" className="mt-5 rounded-xl border border-emerald-300/20 bg-emerald-300/5 px-4 py-3 text-sm leading-6 text-emerald-200">{notice}</p>}
           </form>
         </div>
@@ -90,7 +143,7 @@ export default function Home() {
         </aside>
       </section>
 
-      <footer className="relative z-10 border-t border-white/10 px-5 py-7 text-center text-xs text-white/30 sm:px-8"><p>EvalForge AI · Step 1 foundation</p><p className="mt-2">Built for transparent AI model evaluation. More capabilities arrive in the next steps.</p></footer>
+      <footer className="relative z-10 border-t border-white/10 px-5 py-7 text-center text-xs text-white/30 sm:px-8"><p>EvalForge AI · Step 2 · Save, list and delete</p><p className="mt-2">Built for transparent AI model evaluation. More capabilities arrive in the next steps.</p></footer>
     </main>
   );
 }
