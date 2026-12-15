@@ -16,4 +16,5 @@ export async function ensureTable() {
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
   `;
+  await sql`ALTER TABLE test_cases ADD COLUMN IF NOT EXISTS user_id TEXT`;
 }
