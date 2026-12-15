@@ -143,6 +143,30 @@ export default function Home() {
         </aside>
       </section>
 
+
+        <section className="relative z-10 mx-auto max-w-6xl px-5 pb-24 sm:px-8">
+          <h2 className="text-2xl font-bold">Saved Test Cases</h2>
+          <p className="mt-2 text-sm text-white/45">Real data from Neon. Refresh the page, ye list phir bhi rahegi.</p>
+          {loading ? (
+            <p className="mt-6 text-sm text-white/50">Loading...</p>
+          ) : testCases.length === 0 ? (
+            <p className="mt-6 rounded-2xl border border-white/10 bg-white/[0.04] p-5 text-sm text-white/50">Abhi koi test case saved nahi hai. Upar form se pehla save karo.</p>
+          ) : (
+            <div className="mt-6 grid gap-4 md:grid-cols-2">
+              {testCases.map((item) => (
+                <article key={item.id} className="rounded-2xl border border-white/10 bg-white/[0.04] p-5">
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="rounded-md bg-violet-500/20 px-2 py-1 text-xs text-violet-200">{item.category}</span>
+                    <button onClick={() => handleDelete(item.id)} className="rounded-md border border-red-300/20 px-3 py-1 text-xs text-red-200">Delete</button>
+                  </div>
+                  <p className="mt-4 text-sm font-semibold leading-6">{item.question}</p>
+                  <p className="mt-2 text-sm leading-6 text-white/55">{item.expected_answer}</p>
+                </article>
+              ))}
+            </div>
+          )}
+        </section>
+
       <footer className="relative z-10 border-t border-white/10 px-5 py-7 text-center text-xs text-white/30 sm:px-8"><p>EvalForge AI · Step 2 · Save, list and delete</p><p className="mt-2">Built for transparent AI model evaluation. More capabilities arrive in the next steps.</p></footer>
     </main>
   );
