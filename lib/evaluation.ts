@@ -161,3 +161,81 @@ export async function evaluateWithModel(
     };
   }
 }
+
+export async function generateApiCachingTestCase(): Promise<
+  | { success: true; question: string; expectedAnswer: string }
+  | { success: false; error: string }
+> {
+  const modelConfig = evaluationModels[0];
+  const apiKey = process.env[modelConfig.keyName];
+  if (!apiKey) {
+    return { success: false, error: `${modelConfig.keyName} is missing; the agent cannot create a test case.` };
+  }
+
+  try {
+    const response = await fetch(modelConfig.endpoint, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        model: modelConfig.model,
+        messages: [
+          {
+            role: 'system',
+            content: 'Create exactly one original, technically accurate test case about API performance and caching. Return only a JSON object with string fields "question" and "expected_answer". The question must be answerable and specific. The expected_answer must state the key concepts a strong answer should include. Do not add markdown or extra fields.',
+          },
+          { role: 'user', content: 'Topic: API performance and caching. Create one practical question about how caching affects API latency/throughput, including a relevant trade-off or cache invalidation consideration.' },
+        ],
+        response_format: { type: 'json_object' },
+        temperature: 0.3,
+        [modelConfig.maxTokensField]: 1000,
+      }),
+      signal: AbortSignal.timeout(60_000),
+      cache: 'no-store',
+    });
+
+    if (!response.ok) {
+      const error = response.status === 401 || response.status === 403
+        ? 'Groq rejected its API key. Check the server environment.'
+        : response.status === 429
+          ? 'Groq rate limit was reached. Try again shortly.'
+          : response.status >= 500
+            ? 'Groq is temporarily unavailable. Try again shortly.'
+            : `Test-case generation failed (HTTP ${response.status}).`;
+      return { success: false, error };
+    }
+
+    const payload = await response.json() as {
+      choices?: Array<{ message?: { content?: string | null } }>;
+    };
+    const content = payload.choices?.[0]?.message?.content;
+    if (!content) {
+      return { success: false, error: 'Groq returned no generated test case.' };
+    }
+
+    const generated = JSON.parse(content) as { question?: unknown; expected_answer?: unknown };
+    const question = typeof generated.question === 'string' ? generated.question.trim() : '';
+    const expectedAnswer = typeof generated.expected_answer === 'string' ? generated.expected_answer.trim() : '';
+    if (question.length < 20 || expectedAnswer.length < 30) {
+      return { success: false, error: 'Groq returned an incomplete test case; no case was saved.' };
+    }
+    if (!/api|cach|latency|throughput/i.test(`${question} ${expectedAnswer}`)) {
+      return { success: false, error: 'Groq returned a test case outside the requested API performance and caching topic; no case was saved.' };
+    }
+
+    return { success: true, question, expectedAnswer };
+  } catch (error) {
+    const isTimeout = error instanceof Error && error.name === 'TimeoutError';
+    const isJsonError = error instanceof SyntaxError;
+    return {
+      success: false,
+      error: isTimeout
+        ? 'Groq test-case generation timed out after 60 seconds.'
+        : isJsonError
+          ? 'Groq did not return valid JSON; no test case was saved.'
+          : 'Could not reach Groq. Check the server connection and try again.',
+    };
+  }
+}

@@ -35,3 +35,16 @@ export async function ensureEvaluationResultsTable() {
     )
   `;
 }
+
+export async function ensureAgentRunsTable() {
+  await sql`
+    CREATE TABLE IF NOT EXISTS agent_runs (
+      id SERIAL PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      test_case_id INTEGER NOT NULL,
+      winner TEXT,
+      summary TEXT NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `;
+}

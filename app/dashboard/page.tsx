@@ -1,6 +1,6 @@
 'use client';
 
-import { FormEvent, useEffect, useState } from 'react';
+import { FormEvent, useEffect, useRef, useState } from 'react';
 import { UserButton } from '@clerk/nextjs';
 import Link from 'next/link';
 
@@ -22,6 +22,13 @@ type BenchmarkRow = {
   average_latency_ms: number | null;
   scored_runs: number;
   total_runs: number;
+};
+type AgentRun = {
+  id: number;
+  test_case_id: number;
+  winner: string | null;
+  summary: string;
+  created_at: string;
 };
 
 const benchmarkModels = [
@@ -63,6 +70,14 @@ export default function Home() {
   const [benchmarkError, setBenchmarkError] = useState('');
   const [runningTestCaseIds, setRunningTestCaseIds] = useState<number[]>([]);
   const [evaluationErrors, setEvaluationErrors] = useState<Record<number, string>>({});
+  const [agentPhase, setAgentPhase] = useState<'idle' | 'running' | 'done' | 'error'>('idle');
+  const [agentStep, setAgentStep] = useState(0);
+  const [agentMessage, setAgentMessage] = useState('');
+  const [agentModelResults, setAgentModelResults] = useState<EvaluationResult[]>([]);
+  const [agentReport, setAgentReport] = useState<AgentRun | null>(null);
+  const [agentRuns, setAgentRuns] = useState<AgentRun[]>([]);
+  const [agentHistoryError, setAgentHistoryError] = useState('');
+  const agentBusy = useRef(false);
 
   useEffect(() => {
     let active = true;
@@ -100,6 +115,79 @@ export default function Home() {
       });
     return () => { active = false; };
   }, []);
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/agent/runs')
+      .then(async (res) => {
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Could not load agent history.');
+        if (active) setAgentRuns(data.runs || []);
+      })
+      .catch(() => {
+        if (active) setAgentHistoryError('Agent run history could not be loaded.');
+      });
+    return () => { active = false; };
+  }, []);
+
+  async function handleRunAgent() {
+    if (agentBusy.current) return;
+    agentBusy.current = true;
+    let activeStep = 1;
+    setAgentPhase('running');
+    setAgentStep(1);
+    setAgentMessage('Creating one new API performance and caching test case.');
+    setAgentModelResults([]);
+    setAgentReport(null);
+
+    try {
+      const createResponse = await fetch('/api/agent/create-test-case', { method: 'POST' });
+      const createData = await createResponse.json();
+      if (!createResponse.ok) throw new Error(createData.error || 'The agent could not create a test case.');
+      const testCase = createData.testCase as TestCase | undefined;
+      if (!testCase?.id) throw new Error('The agent did not return a saved test case.');
+      setTestCases((current) => [testCase, ...current.filter((item) => item.id !== testCase.id)]);
+
+      activeStep = 2;
+      setAgentStep(2);
+      setAgentMessage(`Created test case #${testCase.id}. Running both existing models now.`);
+      const evaluateResponse = await fetch('/api/evaluate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ test_case_id: testCase.id }),
+      });
+      const evaluateData = await evaluateResponse.json();
+      if (!evaluateResponse.ok) throw new Error(evaluateData.error || 'Model evaluation could not complete.');
+      const results = (evaluateData.results || []) as EvaluationResult[];
+      setAgentModelResults(results);
+      setEvaluations((current) => ({ ...current, [testCase.id]: results }));
+      setBenchmark(evaluateData.benchmark || []);
+
+      activeStep = 3;
+      setAgentStep(3);
+      setAgentMessage('Both model attempts are saved. Preparing and saving the comparison report.');
+      const reportResponse = await fetch('/api/agent/report', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ test_case_id: testCase.id }),
+      });
+      const reportData = await reportResponse.json();
+      if (!reportResponse.ok) throw new Error(reportData.error || 'The agent report could not be saved.');
+      const report = reportData.run as AgentRun | undefined;
+      if (!report?.id) throw new Error('The agent did not return a saved report.');
+      setAgentReport(report);
+      setAgentRuns((current) => [report, ...current.filter((run) => run.id !== report.id)].slice(0, 3));
+      setAgentHistoryError('');
+      setAgentMessage(`Completed all three steps. Report saved for test case #${testCase.id}.`);
+      setAgentPhase('done');
+    } catch (error) {
+      setAgentStep(activeStep);
+      setAgentMessage(error instanceof Error ? error.message : 'The agent run failed. Try again.');
+      setAgentPhase('error');
+    } finally {
+      agentBusy.current = false;
+    }
+  }
 
   async function handleEvaluate(testCaseId: number) {
     setRunningTestCaseIds((current) => [...current, testCaseId]);
@@ -197,6 +285,89 @@ export default function Home() {
               <p className="mt-3 text-sm leading-6 text-white/45">{item.description}</p>
             </article>
           ))}
+        </div>
+      </section>
+
+      <section className="relative z-10 mx-auto max-w-6xl px-5 pb-16 sm:px-8" aria-labelledby="agent-heading">
+        <div className="rounded-3xl border border-violet-300/15 bg-gradient-to-br from-violet-500/[0.08] via-white/[0.035] to-cyan-400/[0.04] p-5 shadow-2xl shadow-violet-950/20 sm:p-7">
+          <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <p className="text-xs font-bold uppercase tracking-[0.2em] text-violet-300">One run per click · no automatic runs</p>
+              <h2 id="agent-heading" className="mt-2 text-2xl font-bold tracking-tight">AI Agent</h2>
+              <p className="mt-2 max-w-2xl text-sm leading-6 text-white/50">Creates one API performance and caching test case, runs both configured models, then saves a short comparison report.</p>
+            </div>
+            <button
+              type="button"
+              onClick={handleRunAgent}
+              disabled={agentPhase === 'running'}
+              className="shrink-0 rounded-xl bg-gradient-to-r from-violet-500 to-fuchsia-500 px-6 py-3.5 text-sm font-bold shadow-lg shadow-violet-900/30 transition hover:scale-[1.02] disabled:cursor-wait disabled:opacity-50"
+            >
+              {agentPhase === 'running' ? 'Agent Running…' : 'Run Agent'}
+            </button>
+          </div>
+
+          {agentPhase !== 'idle' && (
+            <div className="mt-6 rounded-2xl border border-white/10 bg-black/20 p-4 sm:p-5" aria-live="polite">
+              <ol className="grid gap-3 md:grid-cols-3">
+                {['Create one test case', 'Run both models', 'Save the report'].map((label, index) => {
+                  const number = index + 1;
+                  const complete = agentPhase === 'done' || (agentPhase === 'running' && agentStep > number);
+                  const active = agentPhase === 'running' && agentStep === number;
+                  const failed = agentPhase === 'error' && agentStep === number;
+                  return (
+                    <li key={label} className={`flex items-center gap-3 rounded-xl border px-3 py-3 text-sm ${complete ? 'border-emerald-300/20 bg-emerald-300/5 text-emerald-200' : failed ? 'border-red-300/20 bg-red-300/5 text-red-200' : active ? 'border-violet-300/30 bg-violet-300/10 text-violet-100' : 'border-white/10 text-white/40'}`}>
+                      <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full border border-current/20 text-xs font-bold">{complete ? '✓' : failed ? '!' : `0${number}`}</span>
+                      <span>{label}{active ? ' · in progress' : failed ? ' · failed' : complete ? ' · complete' : ''}</span>
+                    </li>
+                  );
+                })}
+              </ol>
+              <p className={`mt-4 text-sm leading-6 ${agentPhase === 'error' ? 'text-red-200' : agentPhase === 'done' ? 'text-emerald-200' : 'text-white/70'}`} role={agentPhase === 'error' ? 'alert' : 'status'}>{agentMessage}</p>
+
+              {agentModelResults.length > 0 && (
+                <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                  {agentModelResults.map((result) => (
+                    <div key={result.model} className={`rounded-xl border px-4 py-3 text-sm ${result.success ? 'border-emerald-300/15 bg-emerald-300/[0.04]' : 'border-amber-300/20 bg-amber-300/[0.04]'}`}>
+                      <p className="font-semibold text-white/85">{result.provider} · {result.model}</p>
+                      <p className={`mt-1 ${result.success ? 'text-emerald-200' : 'text-amber-200'}`}>
+                        {result.success ? `Score ${result.score}/100 · ${result.latencyMs} ms` : `Error: ${result.error || 'No result returned.'}`}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {agentReport && (
+                <div className="mt-4 rounded-2xl border border-cyan-300/20 bg-cyan-300/[0.05] p-4">
+                  <p className="text-xs font-bold uppercase tracking-[0.16em] text-cyan-200">Saved agent report · {agentReport.winner ? `Winner: ${agentReport.winner}` : 'No winner'}</p>
+                  <p className="mt-2 text-sm leading-6 text-white/75">{agentReport.summary}</p>
+                </div>
+              )}
+            </div>
+          )}
+
+          <div className="mt-7 border-t border-white/10 pt-5">
+            <div className="flex items-center justify-between gap-4">
+              <h3 className="text-base font-bold">Last 3 Agent Runs</h3>
+              <span className="text-xs text-white/35">Saved reports for your account</span>
+            </div>
+            {agentHistoryError && <p role="status" className="mt-3 text-sm text-amber-200/80">{agentHistoryError}</p>}
+            {agentRuns.length === 0 ? (
+              <p className="mt-3 text-sm text-white/40">No completed agent reports yet.</p>
+            ) : (
+              <div className="mt-4 grid gap-3">
+                {agentRuns.slice(0, 3).map((run) => (
+                  <article key={run.id} className="rounded-2xl border border-white/10 bg-black/20 p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-sm font-semibold text-violet-200">{run.winner ? `Winner: ${run.winner}` : 'No winner — model results incomplete'}</p>
+                      <p className="text-xs text-white/35">Test case #{run.test_case_id} · {new Date(run.created_at).toLocaleString()}</p>
+                    </div>
+                    <p className="mt-2 text-sm leading-6 text-white/65">{run.summary}</p>
+                  </article>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
       </section>
 
