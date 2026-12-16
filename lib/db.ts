@@ -18,3 +18,20 @@ export async function ensureTable() {
   `;
   await sql`ALTER TABLE test_cases ADD COLUMN IF NOT EXISTS user_id TEXT`;
 }
+
+export async function ensureEvaluationResultsTable() {
+  await sql`
+    CREATE TABLE IF NOT EXISTS evaluation_results (
+      id SERIAL PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      test_case_id INTEGER NOT NULL,
+      model TEXT NOT NULL,
+      answer TEXT,
+      score INTEGER CHECK (score IS NULL OR (score >= 0 AND score <= 100)),
+      score_reason TEXT,
+      latency_ms INTEGER NOT NULL,
+      error TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `;
+}

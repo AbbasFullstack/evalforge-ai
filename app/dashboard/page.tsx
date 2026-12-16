@@ -5,6 +5,29 @@ import { UserButton } from '@clerk/nextjs';
 import Link from 'next/link';
 
 type TestCase = { id: number; question: string; expected_answer: string; category: string; created_at: string };
+type EvaluationResult = {
+  testCaseId: number;
+  provider: string;
+  model: string;
+  success: boolean;
+  answer: string | null;
+  score: number | null;
+  scoreReason: string | null;
+  latencyMs: number;
+  error: string | null;
+};
+type BenchmarkRow = {
+  model: string;
+  average_score: number | null;
+  average_latency_ms: number | null;
+  scored_runs: number;
+  total_runs: number;
+};
+
+const benchmarkModels = [
+  { provider: 'Groq', model: 'openai/gpt-oss-120b' },
+  { provider: 'OpenRouter', model: 'nvidia/nemotron-3-super-120b-a12b' },
+];
 
 const workflow = [
   {
@@ -35,6 +58,11 @@ export default function Home() {
   const [testCases, setTestCases] = useState<TestCase[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [evaluations, setEvaluations] = useState<Record<number, EvaluationResult[]>>({});
+  const [benchmark, setBenchmark] = useState<BenchmarkRow[]>([]);
+  const [benchmarkError, setBenchmarkError] = useState('');
+  const [runningTestCaseIds, setRunningTestCaseIds] = useState<number[]>([]);
+  const [evaluationErrors, setEvaluationErrors] = useState<Record<number, string>>({});
 
   useEffect(() => {
     let active = true;
@@ -52,6 +80,50 @@ export default function Home() {
       });
     return () => { active = false; };
   }, []);
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/evaluate')
+      .then(async (res) => {
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Benchmark load failed');
+        if (!active) return;
+        setBenchmark(data.benchmark || []);
+        const grouped: Record<number, EvaluationResult[]> = {};
+        for (const result of data.latestResults || []) {
+          grouped[result.testCaseId] = [...(grouped[result.testCaseId] || []), result];
+        }
+        setEvaluations(grouped);
+      })
+      .catch(() => {
+        if (active) setBenchmarkError('Benchmark history could not be loaded.');
+      });
+    return () => { active = false; };
+  }, []);
+
+  async function handleEvaluate(testCaseId: number) {
+    setRunningTestCaseIds((current) => [...current, testCaseId]);
+    setEvaluationErrors((current) => ({ ...current, [testCaseId]: '' }));
+    try {
+      const response = await fetch('/api/evaluate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ test_case_id: testCaseId }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Evaluation failed.');
+      setEvaluations((current) => ({ ...current, [testCaseId]: data.results || [] }));
+      setBenchmark(data.benchmark || []);
+      setBenchmarkError('');
+    } catch (error) {
+      setEvaluationErrors((current) => ({
+        ...current,
+        [testCaseId]: error instanceof Error ? error.message : 'Evaluation failed. Try again.',
+      }));
+    } finally {
+      setRunningTestCaseIds((current) => current.filter((id) => id !== testCaseId));
+    }
+  }
 
   async function handleDelete(id: number) {
     const res = await fetch('/api/test-cases?id=' + id, { method: 'DELETE' });
@@ -161,10 +233,100 @@ export default function Home() {
                   </div>
                   <p className="mt-4 text-sm font-semibold leading-6">{item.question}</p>
                   <p className="mt-2 text-sm leading-6 text-white/55">{item.expected_answer}</p>
+                  <button
+                    type="button"
+                    onClick={() => handleEvaluate(item.id)}
+                    disabled={runningTestCaseIds.includes(item.id)}
+                    className="mt-5 rounded-xl bg-gradient-to-r from-violet-500 to-fuchsia-500 px-4 py-2.5 text-sm font-bold shadow-lg shadow-violet-900/20 transition hover:opacity-90 disabled:cursor-wait disabled:opacity-50"
+                  >
+                    {runningTestCaseIds.includes(item.id) ? 'Running both models…' : 'Run Evaluation'}
+                  </button>
+                  {evaluationErrors[item.id] && (
+                    <p role="alert" className="mt-3 rounded-xl border border-red-300/20 bg-red-300/5 px-3 py-2 text-sm text-red-200">
+                      {evaluationErrors[item.id]}
+                    </p>
+                  )}
+                  {(evaluations[item.id]?.length ?? 0) > 0 && (
+                    <div className="mt-5 border-t border-white/10 pt-5">
+                      {(() => {
+                        const caseResults = evaluations[item.id] || [];
+                        const successful = caseResults.filter((result) => result.success && result.score !== null);
+                        const winner = successful.length === 2
+                          ? successful[0].score === successful[1].score
+                            ? 'Tie — equal scores'
+                            : `${successful[0].score! > successful[1].score! ? successful[0].provider : successful[1].provider} wins`
+                          : null;
+                        return (
+                          <>
+                            <div className="grid gap-3 md:grid-cols-2">
+                              {benchmarkModels.map((model) => {
+                                const result = caseResults.find((candidate) => candidate.provider === model.provider);
+                                return (
+                                  <div key={model.model} className="rounded-2xl border border-violet-300/15 bg-black/25 p-4">
+                                    <div className="flex items-start justify-between gap-3">
+                                      <div>
+                                        <p className="text-sm font-bold text-white">{model.provider}</p>
+                                        <p className="mt-1 break-all text-[10px] leading-4 text-white/35">{model.model}</p>
+                                      </div>
+                                      {result?.score !== null && result?.score !== undefined && (
+                                        <span className="shrink-0 rounded-lg border border-violet-300/20 bg-violet-300/10 px-2.5 py-1.5 text-sm font-bold text-violet-200">{result.score}/100</span>
+                                      )}
+                                    </div>
+                                    {result?.success ? (
+                                      <>
+                                        <p className="mt-4 whitespace-pre-wrap text-sm leading-6 text-white/75">{result.answer}</p>
+                                        <p className="mt-3 border-t border-white/10 pt-3 text-xs leading-5 text-cyan-100/70">{result.scoreReason} Latency: {result.latencyMs} ms.</p>
+                                      </>
+                                    ) : (
+                                      <p role="status" className="mt-4 text-sm leading-6 text-amber-200/80">{result?.error || 'No result recorded for this model.'}</p>
+                                    )}
+                                  </div>
+                                );
+                              })}
+                            </div>
+                            {winner && <p className="mt-4 rounded-xl border border-emerald-300/20 bg-emerald-300/5 px-4 py-3 text-sm font-semibold text-emerald-200">Winner: {winner}</p>}
+                            <p className="mt-3 text-xs leading-5 text-white/40">Scoring is deterministic: expected-answer keyword overlap (85%) plus an answer-length check (15%). It is not an AI-generated judge score.</p>
+                          </>
+                        );
+                      })()}
+                    </div>
+                  )}
                 </article>
               ))}
             </div>
           )}
+        </section>
+
+        <section className="relative z-10 mx-auto max-w-6xl px-5 pb-24 sm:px-8" aria-labelledby="benchmark-heading">
+          <h2 id="benchmark-heading" className="text-2xl font-bold">Benchmark</h2>
+          <p className="mt-2 text-sm text-white/45">Your saved runs by model. Measured provider requests, including failures, count toward latency; missing-key checks do not.</p>
+          {benchmarkError && <p role="status" className="mt-3 text-sm text-amber-200/80">{benchmarkError}</p>}
+          <div className="mt-5 overflow-x-auto rounded-2xl border border-white/10 bg-white/[0.04]">
+            <table className="w-full min-w-[520px] text-left text-sm">
+              <thead className="border-b border-white/10 text-xs uppercase tracking-wider text-white/40">
+                <tr>
+                  <th className="px-5 py-4 font-semibold">Model</th>
+                  <th className="px-5 py-4 font-semibold">Average score</th>
+                  <th className="px-5 py-4 font-semibold">Average latency</th>
+                </tr>
+              </thead>
+              <tbody>
+                {benchmarkModels.map((model) => {
+                  const row = benchmark.find((entry) => entry.model === model.model);
+                  return (
+                    <tr key={model.model} className="border-b border-white/[0.06] last:border-0">
+                      <td className="px-5 py-4">
+                        <span className="font-semibold text-white/85">{model.provider}</span>
+                        <span className="mt-1 block text-xs text-white/35">{model.model}</span>
+                      </td>
+                      <td className="px-5 py-4 text-violet-200">{row?.average_score === null || row?.average_score === undefined ? '—' : `${Number(row.average_score).toFixed(1)} / 100`}</td>
+                      <td className="px-5 py-4 text-cyan-100/80">{row?.average_latency_ms === null || row?.average_latency_ms === undefined ? '—' : `${Number(row.average_latency_ms)} ms`}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         </section>
 
       <footer className="relative z-10 border-t border-white/10 px-5 py-7 text-center text-xs text-white/30 sm:px-8"><p>EvalForge AI · Dashboard</p><p className="mt-2">Built for transparent AI model evaluation. Create and manage your private test cases.</p></footer>
