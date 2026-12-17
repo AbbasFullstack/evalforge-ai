@@ -251,8 +251,30 @@ export default function Home() {
     }
   }
 
+  const groqBenchmark = benchmark.find((row) => row.model === benchmarkModels[0].model);
+  const openRouterBenchmark = benchmark.find((row) => row.model === benchmarkModels[1].model);
+  const groqAverageScore = groqBenchmark?.average_score == null ? null : Number(groqBenchmark.average_score);
+  const openRouterAverageScore = openRouterBenchmark?.average_score == null ? null : Number(openRouterBenchmark.average_score);
+  const groqAverageLatency = groqBenchmark?.average_latency_ms == null ? null : Number(groqBenchmark.average_latency_ms);
+  const openRouterAverageLatency = openRouterBenchmark?.average_latency_ms == null ? null : Number(openRouterBenchmark.average_latency_ms);
+  let benchmarkInsight = 'Run evaluations for both models to create a data-based comparison insight.';
+  if (groqAverageScore !== null && openRouterAverageScore !== null) {
+    const scoreDifference = Math.abs(openRouterAverageScore - groqAverageScore);
+    const scoreLeader = openRouterAverageScore === groqAverageScore
+      ? 'Both models have the same average score.'
+      : `${openRouterAverageScore > groqAverageScore ? 'OpenRouter' : 'Groq'} averages ${scoreDifference.toFixed(1)} points higher.`;
+    if (groqAverageLatency !== null && openRouterAverageLatency !== null && groqAverageLatency > 0 && openRouterAverageLatency > 0 && groqAverageLatency !== openRouterAverageLatency) {
+      const fasterProvider = groqAverageLatency < openRouterAverageLatency ? 'Groq' : 'OpenRouter';
+      const fasterLatency = Math.min(groqAverageLatency, openRouterAverageLatency);
+      const slowerLatency = Math.max(groqAverageLatency, openRouterAverageLatency);
+      benchmarkInsight = `${scoreLeader} ${fasterProvider} is ${(slowerLatency / fasterLatency).toFixed(1)}× faster on average.`;
+    } else {
+      benchmarkInsight = scoreLeader;
+    }
+  }
+
   return (
-    <main className="min-h-screen overflow-hidden bg-[#070708] text-white">
+    <main className="ef-app-shell min-h-screen overflow-hidden text-white">
       <div className="pointer-events-none fixed inset-0 overflow-hidden">
         <div className="absolute -left-40 -top-40 h-[520px] w-[520px] rounded-full bg-violet-600/20 blur-[140px]" />
         <div className="absolute right-[-180px] top-[30%] h-[480px] w-[480px] rounded-full bg-cyan-500/10 blur-[140px]" />
@@ -278,7 +300,7 @@ export default function Home() {
 
         <div className="mt-16 grid gap-4 md:grid-cols-3">
           {workflow.map((item) => (
-            <article key={item.number} className="group relative overflow-hidden rounded-2xl border border-white/10 bg-white/[0.045] p-6 backdrop-blur-xl transition hover:-translate-y-1 hover:border-violet-300/30 hover:bg-white/[0.07]">
+            <article key={item.number} className="ef-glass-card group relative overflow-hidden rounded-2xl border border-white/10 bg-white/[0.045] p-6 backdrop-blur-xl transition hover:-translate-y-1 hover:border-violet-300/30 hover:bg-white/[0.07]">
               <div className="absolute right-5 top-5 text-4xl font-black text-white/[0.05]">{item.number}</div>
               <div className="mb-8 grid h-11 w-11 place-items-center rounded-xl border border-violet-300/20 bg-gradient-to-br from-violet-500/25 to-cyan-400/10 text-xl text-violet-200">{item.icon}</div>
               <h2 className="text-base font-bold">{item.title}</h2>
@@ -289,7 +311,7 @@ export default function Home() {
       </section>
 
       <section className="relative z-10 mx-auto max-w-6xl px-5 pb-16 sm:px-8" aria-labelledby="agent-heading">
-        <div className="rounded-3xl border border-violet-300/15 bg-gradient-to-br from-violet-500/[0.08] via-white/[0.035] to-cyan-400/[0.04] p-5 shadow-2xl shadow-violet-950/20 sm:p-7">
+        <div className="ef-glass-card rounded-3xl border border-violet-300/15 bg-gradient-to-br from-violet-500/[0.08] via-white/[0.035] to-cyan-400/[0.04] p-5 shadow-2xl shadow-violet-950/20 sm:p-7">
           <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <p className="text-xs font-bold uppercase tracking-[0.2em] text-violet-300">One run per click · no automatic runs</p>
@@ -326,14 +348,28 @@ export default function Home() {
 
               {agentModelResults.length > 0 && (
                 <div className="mt-4 grid gap-3 sm:grid-cols-2">
-                  {agentModelResults.map((result) => (
-                    <div key={result.model} className={`rounded-xl border px-4 py-3 text-sm ${result.success ? 'border-emerald-300/15 bg-emerald-300/[0.04]' : 'border-amber-300/20 bg-amber-300/[0.04]'}`}>
-                      <p className="font-semibold text-white/85">{result.provider} · {result.model}</p>
-                      <p className={`mt-1 ${result.success ? 'text-emerald-200' : 'text-amber-200'}`}>
-                        {result.success ? `Score ${result.score}/100 · ${result.latencyMs} ms` : `Error: ${result.error || 'No result returned.'}`}
-                      </p>
-                    </div>
-                  ))}
+                  {agentModelResults.map((result) => {
+                    const providerClass = result.provider === 'Groq' ? 'ef-provider-groq' : 'ef-provider-openrouter';
+                    const validScores = agentModelResults.filter((item) => item.success && item.score !== null);
+                    const won = validScores.length === 2 && result.success && result.score !== null && result.score === Math.max(...validScores.map((item) => item.score ?? 0)) && validScores[0].score !== validScores[1].score;
+                    return (
+                      <div key={result.model} className={`ef-glass-card ef-provider-card ${providerClass} ef-safe-wrap relative min-w-0 rounded-2xl border px-4 py-4 text-sm`}>
+                        {won && <span className="ef-winner-badge absolute right-3 top-3 px-3 py-1 text-xs font-extrabold">🏆 Winner</span>}
+                        <p className="break-words pr-2 font-semibold text-white/85">{result.provider} · {result.model}</p>
+                        {result.score !== null ? (
+                          <div className="ef-score-ring mx-auto mt-4" style={{ '--ef-score-angle': `${result.score * 3.6}deg`, '--ef-score-color': 'var(--ef-provider-color)' } as React.CSSProperties}>
+                            <div className="ef-score-ring__inner">
+                              <span className="text-4xl font-black tracking-tight text-white">{result.score}<span className="ml-1 text-base font-medium text-white/45">/100</span></span>
+                              <span className="mt-1 text-[10px] font-semibold uppercase tracking-[0.2em] text-white/45">Score</span>
+                            </div>
+                          </div>
+                        ) : null}
+                        <p className={`mt-3 break-words ${result.success ? 'text-emerald-200' : 'text-amber-200'}`}>
+                          {result.success ? `Score ${result.score}/100 · ${result.latencyMs} ms` : `Error: ${result.error || 'No result returned.'}`}
+                        </p>
+                      </div>
+                    );
+                  })}
                 </div>
               )}
 
@@ -357,7 +393,7 @@ export default function Home() {
             ) : (
               <div className="mt-4 grid gap-3">
                 {agentRuns.slice(0, 3).map((run) => (
-                  <article key={run.id} className="rounded-2xl border border-white/10 bg-black/20 p-4">
+              <article key={run.id} className="ef-glass-card rounded-2xl border border-white/10 bg-black/20 p-4">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <p className="text-sm font-semibold text-violet-200">{run.winner ? `Winner: ${run.winner}` : 'No winner — model results incomplete'}</p>
                       <p className="text-xs text-white/35">Test case #{run.test_case_id} · {new Date(run.created_at).toLocaleString()}</p>
@@ -374,7 +410,7 @@ export default function Home() {
       <section id="create" className="relative z-10 mx-auto grid max-w-6xl gap-8 px-5 pb-24 sm:px-8 lg:grid-cols-[1.1fr_0.9fr] lg:gap-12">
         <div>
           <div className="mb-7 flex items-end justify-between gap-4"><div><p className="text-xs font-bold uppercase tracking-[0.2em] text-violet-300">Start the benchmark</p><h2 className="mt-3 text-3xl font-bold tracking-tight sm:text-4xl">Create a test case</h2></div><span className="hidden rounded-full border border-white/10 px-3 py-1 text-[10px] text-white/35 sm:block">Step 2 · Neon connected</span></div>
-          <form onSubmit={handleSubmit} className="rounded-3xl border border-white/10 bg-white/[0.04] p-5 shadow-2xl shadow-violet-950/20 sm:p-7">
+          <form onSubmit={handleSubmit} className="ef-glass-card rounded-3xl border border-white/10 bg-white/[0.04] p-5 shadow-2xl shadow-violet-950/20 sm:p-7">
             <label className="block text-sm font-semibold text-white/80" htmlFor="question">Question</label>
             <textarea id="question" value={question} onChange={(event) => setQuestion(event.target.value)} placeholder="e.g. Explain why caching improves API performance..." className="mt-3 min-h-36 w-full resize-y rounded-2xl border border-white/10 bg-black/25 px-4 py-4 text-sm leading-6 text-white outline-none transition placeholder:text-white/25 focus:border-violet-300/50 focus:ring-4 focus:ring-violet-500/10" />
             <label className="mt-6 block text-sm font-semibold text-white/80" htmlFor="expected-answer">Expected answer</label>
@@ -397,7 +433,7 @@ export default function Home() {
           ) : (
             <div className="mt-6 grid gap-4 md:grid-cols-2">
               {testCases.map((item) => (
-                <article key={item.id} className="rounded-2xl border border-white/10 bg-white/[0.04] p-5">
+                <article key={item.id} className="ef-glass-card rounded-2xl border border-white/10 bg-white/[0.04] p-5">
                   <div className="flex items-center justify-between gap-3">
                     <span className="rounded-md bg-violet-500/20 px-2 py-1 text-xs text-violet-200">{item.category}</span>
                     <button onClick={() => handleDelete(item.id)} className="rounded-md border border-red-300/20 px-3 py-1 text-xs text-red-200">Delete</button>
@@ -432,15 +468,23 @@ export default function Home() {
                             <div className="grid gap-3 md:grid-cols-2">
                               {benchmarkModels.map((model) => {
                                 const result = caseResults.find((candidate) => candidate.provider === model.provider);
+                                const providerClass = model.provider === 'Groq' ? 'ef-provider-groq' : 'ef-provider-openrouter';
+                                const isWinner = winner === `${model.provider} wins`;
                                 return (
-                                  <div key={model.model} className="rounded-2xl border border-violet-300/15 bg-black/25 p-4">
-                                    <div className="flex items-start justify-between gap-3">
+                                  <div key={model.model} className={`ef-glass-card ef-provider-card ${providerClass} ef-safe-wrap relative min-w-0 rounded-2xl border border-violet-300/15 bg-black/25 p-4`}>
+                                    {isWinner && <span className="ef-winner-badge absolute right-3 top-3 px-3 py-1 text-xs font-extrabold">🏆 Winner</span>}
+                                    <div className="flex min-w-0 flex-wrap items-start justify-between gap-3 pr-1">
                                       <div>
                                         <p className="text-sm font-bold text-white">{model.provider}</p>
                                         <p className="mt-1 break-all text-[10px] leading-4 text-white/35">{model.model}</p>
                                       </div>
                                       {result?.score !== null && result?.score !== undefined && (
-                                        <span className="shrink-0 rounded-lg border border-violet-300/20 bg-violet-300/10 px-2.5 py-1.5 text-sm font-bold text-violet-200">{result.score}/100</span>
+                                        <div className="ef-score-ring mx-auto mt-2" style={{ '--ef-score-angle': `${result.score * 3.6}deg`, '--ef-score-color': 'var(--ef-provider-color)' } as React.CSSProperties}>
+                                          <div className="ef-score-ring__inner">
+                                            <span className="text-4xl font-black tracking-tight text-white">{result.score}<span className="ml-1 text-base font-medium text-white/45">/100</span></span>
+                                            <span className="mt-1 text-[10px] font-semibold uppercase tracking-[0.2em] text-white/45">Score</span>
+                                          </div>
+                                        </div>
                                       )}
                                     </div>
                                     {result?.success ? (
@@ -472,7 +516,7 @@ export default function Home() {
           <h2 id="benchmark-heading" className="text-2xl font-bold">Benchmark</h2>
           <p className="mt-2 text-sm text-white/45">Your saved runs by model. Measured provider requests, including failures, count toward latency; missing-key checks do not.</p>
           {benchmarkError && <p role="status" className="mt-3 text-sm text-amber-200/80">{benchmarkError}</p>}
-          <div className="mt-5 overflow-x-auto rounded-2xl border border-white/10 bg-white/[0.04]">
+          <div className="ef-glass-card mt-5 overflow-x-auto rounded-2xl border border-white/10 bg-white/[0.04]">
             <table className="w-full min-w-[520px] text-left text-sm">
               <thead className="border-b border-white/10 text-xs uppercase tracking-wider text-white/40">
                 <tr>
@@ -497,6 +541,56 @@ export default function Home() {
                 })}
               </tbody>
             </table>
+          </div>
+          <div className="mt-5 grid min-w-0 gap-4 lg:grid-cols-[1.65fr_0.85fr]">
+            <div className="ef-glass-card min-w-0 rounded-2xl border border-white/10 p-5 sm:p-6">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h3 className="text-lg font-bold">Score Comparison</h3>
+                <div className="flex flex-wrap gap-4 text-xs text-white/55">
+                  <span className="inline-flex items-center gap-2"><i className="h-2.5 w-2.5 rounded-full bg-orange-500 shadow-[0_0_12px_rgba(255,106,53,.8)]" />Groq</span>
+                  <span className="inline-flex items-center gap-2"><i className="h-2.5 w-2.5 rounded-full bg-violet-500 shadow-[0_0_12px_rgba(139,101,255,.8)]" />OpenRouter</span>
+                </div>
+              </div>
+              <div className="relative mt-6 grid min-h-64 grid-cols-2 items-end gap-5 overflow-hidden rounded-xl border border-white/[0.07] bg-[#060c18]/70 px-5 pb-4 pt-8 sm:px-10">
+                <div className="pointer-events-none absolute inset-x-4 top-1/4 border-t border-dashed border-white/10" />
+                <div className="pointer-events-none absolute inset-x-4 top-2/4 border-t border-dashed border-white/10" />
+                <div className="pointer-events-none absolute inset-x-4 top-3/4 border-t border-dashed border-white/10" />
+                {[
+                  { provider: 'Groq', score: groqAverageScore, color: 'linear-gradient(180deg,#ff8c52,#f04c2f)', shadow: '0 0 30px rgba(255,106,53,.25)' },
+                  { provider: 'OpenRouter', score: openRouterAverageScore, color: 'linear-gradient(180deg,#4f70ff,#8b58f6)', shadow: '0 0 30px rgba(105,98,255,.3)' },
+                ].map((item) => (
+                  <div key={item.provider} className="relative z-[1] flex h-full min-w-0 flex-col items-center justify-end gap-2 text-center">
+                    <span className="text-lg font-bold text-white">{item.score === null ? '—' : item.score.toFixed(1)}</span>
+                    <div className="relative flex h-40 w-full max-w-32 items-end justify-center">
+                      {item.score !== null && (
+                        <div
+                          className="w-full rounded-t-xl border border-white/15 transition-[height] duration-700"
+                          style={{ height: `${Math.max(item.score, item.score > 0 ? 2 : 0)}%`, background: item.color, boxShadow: item.shadow }}
+                          aria-label={`${item.provider} average score ${item.score} out of 100`}
+                        />
+                      )}
+                    </div>
+                    <span className="max-w-full break-words text-xs text-white/55 sm:text-sm">{item.provider}</span>
+                  </div>
+                ))}
+                {groqAverageScore === null && openRouterAverageScore === null && (
+                  <p className="absolute inset-x-3 top-1/2 -translate-y-1/2 text-center text-xs text-white/35">No saved scores to chart yet.</p>
+                )}
+              </div>
+              <p className="mt-3 text-xs text-white/35">Average score out of 100 from saved runs</p>
+            </div>
+
+            <aside className="ef-glass-card min-w-0 rounded-2xl border border-cyan-300/15 bg-cyan-300/[0.035] p-5 sm:p-6">
+              <div className="flex items-center gap-3">
+                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-cyan-300/20 bg-cyan-300/10 text-cyan-200" aria-hidden="true">▥</span>
+                <h3 className="text-lg font-bold">Key Insight</h3>
+              </div>
+              <p className="mt-5 break-words text-sm leading-7 text-white/70">{benchmarkInsight}</p>
+              <div className="mt-5 border-t border-white/10 pt-4 text-xs leading-6 text-white/45">
+                {groqBenchmark && <p>Groq: {groqBenchmark.scored_runs} scored runs of {groqBenchmark.total_runs}.</p>}
+                {openRouterBenchmark && <p>OpenRouter: {openRouterBenchmark.scored_runs} scored runs of {openRouterBenchmark.total_runs}.</p>}
+              </div>
+            </aside>
           </div>
         </section>
 

@@ -12,7 +12,7 @@ export default async function Home() {
   const { userId } = await auth();
 
   return (
-    <main className="min-h-screen overflow-hidden bg-[#070708] text-white">
+    <main className="ef-app-shell min-h-screen overflow-hidden text-white">
       <div className="pointer-events-none fixed inset-0 overflow-hidden">
         <div className="absolute -left-40 -top-40 h-[520px] w-[520px] rounded-full bg-violet-600/20 blur-[140px]" />
         <div className="absolute right-[-180px] top-[30%] h-[480px] w-[480px] rounded-full bg-cyan-500/10 blur-[140px]" />
@@ -58,7 +58,7 @@ export default async function Home() {
 
         <div className="mt-16 grid gap-4 md:grid-cols-3">
           {workflow.map((item) => (
-            <article key={item.number} className="group relative overflow-hidden rounded-2xl border border-white/10 bg-white/[0.045] p-6 backdrop-blur-xl transition hover:-translate-y-1 hover:border-violet-300/30 hover:bg-white/[0.07]">
+          <article key={item.number} className="ef-glass-card group relative overflow-hidden rounded-2xl border border-white/10 bg-white/[0.045] p-6 backdrop-blur-xl transition hover:-translate-y-1 hover:border-violet-300/30 hover:bg-white/[0.07]">
               <div className="absolute right-5 top-5 text-4xl font-black text-white/[0.05]">{item.number}</div>
               <div className="mb-8 grid h-11 w-11 place-items-center rounded-xl border border-violet-300/20 bg-gradient-to-br from-violet-500/25 to-cyan-400/10 text-xl text-violet-200">{item.icon}</div>
               <h2 className="text-base font-bold">{item.title}</h2>
