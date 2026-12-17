@@ -69,6 +69,7 @@ export default function Home() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [evaluations, setEvaluations] = useState<Record<number, EvaluationResult[]>>({});
+  const [featuredTestCaseId, setFeaturedTestCaseId] = useState<number | null>(null);
   const [benchmark, setBenchmark] = useState<BenchmarkRow[]>([]);
   const [benchmarkError, setBenchmarkError] = useState('');
   const [runningTestCaseIds, setRunningTestCaseIds] = useState<number[]>([]);
@@ -112,6 +113,8 @@ export default function Home() {
           grouped[result.testCaseId] = [...(grouped[result.testCaseId] || []), result];
         }
         setEvaluations(grouped);
+        const mostRecentCaseId = Object.keys(grouped).map(Number).sort((a, b) => b - a)[0] ?? null;
+        setFeaturedTestCaseId((current) => current ?? mostRecentCaseId);
       })
       .catch(() => {
         if (active) setBenchmarkError('Benchmark history could not be loaded.');
@@ -163,6 +166,7 @@ export default function Home() {
       if (!evaluateResponse.ok) throw new Error(evaluateData.error || 'Model evaluation could not complete.');
       const results = (evaluateData.results || []) as EvaluationResult[];
       setAgentModelResults(results);
+      setFeaturedTestCaseId(testCase.id);
       setEvaluations((current) => ({ ...current, [testCase.id]: results }));
       setBenchmark(evaluateData.benchmark || []);
 
@@ -203,6 +207,7 @@ export default function Home() {
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'Evaluation failed.');
+      setFeaturedTestCaseId(testCaseId);
       setEvaluations((current) => ({ ...current, [testCaseId]: data.results || [] }));
       setBenchmark(data.benchmark || []);
       setBenchmarkError('');
@@ -276,6 +281,16 @@ export default function Home() {
     }
   }
 
+  const fallbackFeaturedCaseId = Object.keys(evaluations).map(Number).sort((a, b) => b - a)[0] ?? null;
+  const selectedFeaturedCaseId = featuredTestCaseId ?? fallbackFeaturedCaseId;
+  const featuredResults = selectedFeaturedCaseId === null ? [] : evaluations[selectedFeaturedCaseId] || [];
+  const featuredGroq = featuredResults.find((result) => result.provider === 'Groq');
+  const featuredOpenRouter = featuredResults.find((result) => result.provider === 'OpenRouter');
+  const featuredSuccessful = featuredResults.filter((result) => result.success && result.score !== null);
+  const featuredWinner = featuredSuccessful.length === 2 && featuredSuccessful[0].score !== featuredSuccessful[1].score
+    ? featuredSuccessful.reduce((winner, result) => (result.score ?? -1) > (winner.score ?? -1) ? result : winner).provider
+    : null;
+
   return (
     <main className="ef-app-shell ef-dashboard-shell min-h-screen overflow-hidden text-white">
       <div className="ef-ambient pointer-events-none fixed inset-0 overflow-hidden">
@@ -293,16 +308,16 @@ export default function Home() {
         <nav className="ef-sidebar-nav">
           <a href="#top"><span aria-hidden="true">⌂</span>Dashboard</a>
           <a href="#saved-cases" className="ef-sidebar-active"><span aria-hidden="true">✦</span>Model Comparison</a>
-          <a href="#benchmark-heading"><span aria-hidden="true">◴</span>Benchmarks</a>
-          <a href="#saved-cases"><span aria-hidden="true">▤</span>Saved Test Cases</a>
-          <a href="#agent-heading"><span aria-hidden="true">◇</span>AI Agent</a>
-          <a href="#create"><span aria-hidden="true">＋</span>Create Test Case</a>
+          <a href="#benchmark-section"><span aria-hidden="true">◴</span>Benchmark</a>
+          <a href="#agent-section"><span aria-hidden="true">▤</span>Reports</a>
+          <a href="#create"><span aria-hidden="true">⚙</span>Settings</a>
         </nav>
         <div className="ef-sidebar-promo"><strong>Better Evals</strong><span>Brighter Models</span><i aria-hidden="true">✧</i></div>
       </aside>
 
       <div className="ef-dashboard-main">
         <header className="ef-topbar">
+          <Link href="/" className="ef-mobile-brand" aria-label="EvalForge AI home"><span className="ef-brand-mark">E</span></Link>
           <p className="ef-breadcrumb">Explore <span>›</span> Evaluate <span>›</span> Elevate <span>›</span></p>
           <nav className="ef-topbar-links" aria-label="Dashboard sections">
             <a href="#saved-cases">MODELS</a><span>/</span><a href="#benchmark-heading">METRICS</a><span>/</span><a href="#benchmark-heading">INSIGHTS</a>
@@ -312,19 +327,54 @@ export default function Home() {
 
         <div className="ef-page-content">
           <section id="top" className="ef-comparison-hero">
-            <div className="ef-hero-copy">
+            <div className="ef-hero-heading">
               <p className="ef-eyebrow">AI MODEL EVALUATION FOR REAL-WORLD IMPACT</p>
               <h1>Model Comparison</h1>
               <p className="ef-hero-subtitle">Benchmark performance. Uncover insights. Choose the best model for your use case.</p>
-              <p className="ef-hero-existing">Your workspace for creating repeatable AI test cases. Give models the same challenge and evaluate their answers consistently.</p>
             </div>
-            <div className="ef-crystal-stage" aria-hidden="true">
-              <div className="ef-crystal-aura" />
-              <div className="ef-crystal-orbit ef-crystal-orbit-one" />
-              <div className="ef-crystal-orbit ef-crystal-orbit-two" />
-              <div className="ef-crystal-pedestal" />
-              <Image src="/images/aurora-ai-crystal.webp" alt="" width={900} height={1200} priority className="ef-crystal-image" />
-              <span className="ef-crystal-ai">AI</span>
+            <div className="ef-hero-showcase">
+              {benchmarkModels.map((model) => {
+                const result = model.provider === 'Groq' ? featuredGroq : featuredOpenRouter;
+                const providerClass = model.provider === 'Groq' ? 'ef-provider-groq' : 'ef-provider-openrouter';
+                const cardClass = model.provider === 'Groq' ? 'ef-hero-card-groq' : 'ef-hero-card-openrouter';
+                const isWinner = featuredWinner === model.provider;
+                return (
+                  <article key={model.provider} className={`ef-glass-card ef-provider-card ef-hero-model-card ${providerClass} ${cardClass}`}>
+                    <div className="ef-hero-card-head">
+                      <div className={`ef-provider-icon ${providerClass}`} aria-hidden="true">{model.provider === 'Groq' ? 'ϟ' : '⬡'}</div>
+                      <div className="ef-hero-provider-name"><h2>{model.provider}</h2><p>{model.model}</p></div>
+                      {isWinner && <span className="ef-winner-badge ef-hero-winner">★ Winner</span>}
+                    </div>
+                    <div className="ef-hero-card-body">
+                      <div className="ef-score-ring ef-hero-ring" style={{ '--ef-score-angle': `${(result?.score ?? 0) * 3.6}deg`, '--ef-score-color': `var(--ef-provider-color)` } as React.CSSProperties}>
+                        <div className="ef-score-ring__inner">
+                          <span className="ef-hero-score-value">{result?.success && result.score !== null ? result.score : '—'}</span>
+                          <span className="ef-hero-score-label">Score</span>
+                        </div>
+                      </div>
+                      <div className="ef-hero-answer">
+                        <h3>Answer Excerpt</h3>
+                        {result?.success ? (
+                          <div className="ef-markdown-output ef-hero-excerpt">
+                            <ReactMarkdown remarkPlugins={[remarkGfm]}>{result.answer || ''}</ReactMarkdown>
+                          </div>
+                        ) : (
+                          <p>{result?.error || (selectedFeaturedCaseId === null ? 'Run an evaluation to show saved scores.' : 'No successful saved result for this model.')}</p>
+                        )}
+                        {result?.success && <small>{result.latencyMs} ms latency</small>}
+                      </div>
+                    </div>
+                  </article>
+                );
+              })}
+              <div className="ef-crystal-stage" aria-hidden="true">
+                <div className="ef-crystal-aura" />
+                <div className="ef-crystal-orbit ef-crystal-orbit-one" />
+                <div className="ef-crystal-orbit ef-crystal-orbit-two" />
+                <div className="ef-crystal-pedestal" />
+                <Image src="/images/aurora-ai-crystal.webp" alt="" width={900} height={1200} priority className="ef-crystal-image" />
+                <span className="ef-crystal-ai">AI</span>
+              </div>
             </div>
             <div className="ef-provider-legend" aria-label="Compared providers">
               <span><i className="ef-legend-dot ef-legend-groq" />Groq</span>
@@ -487,7 +537,7 @@ export default function Home() {
                           : null;
                         return (
                           <>
-                            <div className="grid gap-3 md:grid-cols-2">
+                            <div className="ef-model-answer-grid grid gap-3 md:grid-cols-2">
                               {benchmarkModels.map((model) => {
                                 const result = caseResults.find((candidate) => candidate.provider === model.provider);
                                 const providerClass = model.provider === 'Groq' ? 'ef-provider-groq' : 'ef-provider-openrouter';
@@ -551,7 +601,7 @@ export default function Home() {
           <h2 id="benchmark-heading" className="text-2xl font-bold">Benchmark</h2>
           <p className="mt-2 text-sm text-white/45">Your saved runs by model. Measured provider requests, including failures, count toward latency; missing-key checks do not.</p>
           {benchmarkError && <p role="status" className="mt-3 text-sm text-amber-200/80">{benchmarkError}</p>}
-          <div className="ef-glass-card mt-5 overflow-x-auto rounded-2xl border border-white/10 bg-white/[0.04]">
+          <div className="ef-benchmark-table-wrap ef-glass-card mt-5 overflow-x-auto rounded-2xl border border-white/10 bg-white/[0.04]">
             <table className="w-full min-w-[520px] text-left text-sm">
               <thead className="border-b border-white/10 text-xs uppercase tracking-wider text-white/40">
                 <tr>
@@ -577,40 +627,26 @@ export default function Home() {
               </tbody>
             </table>
           </div>
-          <div className="mt-5 grid min-w-0 gap-4 lg:grid-cols-[1.65fr_0.85fr]">
+          <div className="ef-benchmark-visuals grid min-w-0 gap-4 lg:grid-cols-[1.65fr_0.85fr]">
             <div className="ef-glass-card min-w-0 rounded-2xl border border-white/10 p-5 sm:p-6">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <h3 className="text-lg font-bold">Score Comparison</h3>
-                <div className="flex flex-wrap gap-4 text-xs text-white/55">
-                  <span className="inline-flex items-center gap-2"><i className="h-2.5 w-2.5 rounded-full bg-orange-500 shadow-[0_0_12px_rgba(255,106,53,.8)]" />Groq</span>
-                  <span className="inline-flex items-center gap-2"><i className="h-2.5 w-2.5 rounded-full bg-violet-500 shadow-[0_0_12px_rgba(139,101,255,.8)]" />OpenRouter</span>
-                </div>
+                <p className="text-xs text-white/45">Higher is better · average of saved runs</p>
               </div>
-              <div className="relative mt-6 grid min-h-64 grid-cols-2 items-end gap-5 overflow-hidden rounded-xl border border-white/[0.07] bg-[#060c18]/70 px-5 pb-4 pt-8 sm:px-10">
-                <div className="pointer-events-none absolute inset-x-4 top-1/4 border-t border-dashed border-white/10" />
-                <div className="pointer-events-none absolute inset-x-4 top-2/4 border-t border-dashed border-white/10" />
-                <div className="pointer-events-none absolute inset-x-4 top-3/4 border-t border-dashed border-white/10" />
+              <div className="ef-horizontal-score-chart mt-5">
                 {[
-                  { provider: 'Groq', score: groqAverageScore, color: 'linear-gradient(180deg,#ff8c52,#f04c2f)', shadow: '0 0 30px rgba(255,106,53,.25)' },
-                  { provider: 'OpenRouter', score: openRouterAverageScore, color: 'linear-gradient(180deg,#4f70ff,#8b58f6)', shadow: '0 0 30px rgba(105,98,255,.3)' },
+                  { provider: 'Groq', score: groqAverageScore, color: 'linear-gradient(90deg,#f56c32,#ffb15a)', glow: 'rgba(255,122,49,.32)' },
+                  { provider: 'OpenRouter', score: openRouterAverageScore, color: 'linear-gradient(90deg,#546eff,#a179ff)', glow: 'rgba(102,112,255,.34)' },
                 ].map((item) => (
-                  <div key={item.provider} className="relative z-[1] flex h-full min-w-0 flex-col items-center justify-end gap-2 text-center">
-                    <span className="text-lg font-bold text-white">{item.score === null ? '—' : item.score.toFixed(1)}</span>
-                    <div className="relative flex h-40 w-full max-w-32 items-end justify-center">
-                      {item.score !== null && (
-                        <div
-                          className="w-full rounded-t-xl border border-white/15 transition-[height] duration-700"
-                          style={{ height: `${Math.max(item.score, item.score > 0 ? 2 : 0)}%`, background: item.color, boxShadow: item.shadow }}
-                          aria-label={`${item.provider} average score ${item.score} out of 100`}
-                        />
-                      )}
+                  <div className="ef-horizontal-score-row" key={item.provider}>
+                    <span className="ef-horizontal-score-label"><i className={item.provider === 'Groq' ? 'ef-legend-dot ef-legend-groq' : 'ef-legend-dot ef-legend-openrouter'} />{item.provider}</span>
+                    <div className="ef-horizontal-score-track" aria-label={`${item.provider} average score ${item.score === null ? 'not available' : `${item.score} out of 100`}`}>
+                      {item.score !== null && <div className="ef-horizontal-score-fill" style={{ width: `${Math.min(100, Math.max(0, item.score))}%`, background: item.color, boxShadow: `0 0 18px ${item.glow}` }} />}
                     </div>
-                    <span className="max-w-full break-words text-xs text-white/55 sm:text-sm">{item.provider}</span>
+                    <strong className="ef-horizontal-score-value">{item.score === null ? '—' : item.score.toFixed(1)}</strong>
                   </div>
                 ))}
-                {groqAverageScore === null && openRouterAverageScore === null && (
-                  <p className="absolute inset-x-3 top-1/2 -translate-y-1/2 text-center text-xs text-white/35">No saved scores to chart yet.</p>
-                )}
+                {groqAverageScore === null && openRouterAverageScore === null && <p className="ef-horizontal-score-empty">No saved scores to chart yet.</p>}
               </div>
               <p className="mt-3 text-xs text-white/35">Average score out of 100 from saved runs</p>
             </div>

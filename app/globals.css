@@ -242,3 +242,171 @@ button,a,select,textarea,input { -webkit-tap-highlight-color:transparent; }
   html { scroll-behavior:auto; }
   *,*::before,*::after { transition-duration:.01ms !important; animation-duration:.01ms !important; animation-iteration-count:1 !important; }
 }
+
+
+/* Aurora Lab composition: provider cards flank the crystal on desktop. */
+.ef-mobile-brand { display: none; color: inherit; text-decoration: none; }
+.ef-comparison-hero { display: block; min-height: 0; overflow: hidden; padding: 0; }
+.ef-hero-heading { position: absolute; z-index: 4; top: 26px; left: clamp(24px, 2.5vw, 42px); width: min(58%, 540px); }
+.ef-hero-heading .ef-eyebrow { margin-bottom: 8px; }
+.ef-hero-heading h1 { margin: 0; font-size: clamp(34px, 3.5vw, 52px); font-weight: 850; letter-spacing: -.055em; line-height: 1.04; text-shadow: 0 3px 30px rgba(151,140,255,.18); }
+.ef-hero-showcase { position: relative; z-index: 1; display: grid; min-height: 450px; grid-template-columns: minmax(0,1fr) minmax(180px,.66fr) minmax(0,1fr); align-items: end; gap: clamp(12px,1.4vw,22px); padding: 142px clamp(20px,2.2vw,36px) 24px; }
+.ef-hero-model-card { position: relative; z-index: 2; min-width: 0; min-height: 258px; align-self: end; padding: 17px; overflow: hidden; border-radius: 18px !important; }
+.ef-hero-card-groq { grid-column: 1; grid-row: 1; }
+.ef-hero-card-openrouter { grid-column: 3; grid-row: 1; }
+.ef-hero-card-head { display: flex; min-width: 0; align-items: center; gap: 10px; padding-bottom: 12px; border-bottom: 1px solid rgba(255,255,255,.09); }
+.ef-provider-icon { display: grid; width: 38px; height: 38px; flex: 0 0 38px; place-items: center; border: 1px solid currentColor; border-radius: 12px; font-size: 21px; font-weight: 800; }
+.ef-provider-icon.ef-provider-groq { color: #ff9a54; background: rgba(255,125,48,.12); box-shadow: 0 0 18px rgba(255,125,48,.19); }
+.ef-provider-icon.ef-provider-openrouter { color: #a5b5ff; background: rgba(103,119,255,.15); box-shadow: 0 0 18px rgba(103,119,255,.21); }
+.ef-hero-provider-name { min-width: 0; }
+.ef-hero-provider-name h2 { margin: 0; color: #fff; font-size: 18px; font-weight: 800; }
+.ef-hero-provider-name p { margin: 3px 0 0; overflow-wrap: anywhere; color: rgba(222,226,247,.48); font-size: 9px; line-height: 1.4; }
+.ef-hero-winner { position: absolute; top: 13px; right: 13px; z-index: 4; padding: 5px 9px; font-size: 10px; font-weight: 850; white-space: nowrap; }
+.ef-hero-card-body { display: grid; min-width: 0; grid-template-columns: 104px minmax(0,1fr); align-items: center; gap: 12px; padding-top: 14px; }
+.ef-hero-ring { width: 100px; padding: 7px; }
+.ef-hero-score-value { color: #fff; font-size: 29px; font-weight: 850; line-height: 1; }
+.ef-hero-score-label { margin-top: 5px; color: rgba(226,230,249,.47); font-size: 9px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; }
+.ef-hero-answer { min-width: 0; overflow: hidden; }
+.ef-hero-answer h3 { margin: 0 0 6px; color: rgba(235,238,255,.66); font-size: 10px; font-weight: 750; letter-spacing: .08em; text-transform: uppercase; }
+.ef-hero-answer > p { margin: 0; color: rgba(222,227,245,.66); font-size: 11px; line-height: 1.55; overflow-wrap: anywhere; }
+.ef-hero-excerpt { max-height: 82px; overflow: auto; font-size: 10px; line-height: 1.5; scrollbar-width: thin; }
+.ef-hero-excerpt p { margin-bottom: .45rem; line-height: 1.5; }
+.ef-hero-excerpt h1,.ef-hero-excerpt h2,.ef-hero-excerpt h3,.ef-hero-excerpt h4 { margin: .4rem 0 .25rem; font-size: 11px; }
+.ef-hero-answer > small { display: block; margin-top: 5px; color: rgba(227,230,248,.42); font-size: 9px; }
+.ef-crystal-stage { grid-column: 2; grid-row: 1; z-index: 1; min-height: 330px; height: 350px; align-self: end; margin-bottom: 2px; }
+.ef-crystal-image { width: min(100%, 270px); max-height: 330px; }
+.ef-provider-legend { position: absolute; z-index: 4; top: 35px; right: clamp(22px,2.6vw,42px); display: flex; flex-direction: row; gap: 18px; padding: 0; font-size: 11px; }
+
+/* Two broad provider panels around the crystal on medium screens. */
+@media (max-width: 1100px) and (min-width: 801px) {
+  :root { --ef-sidebar-width: 205px; }
+  .ef-sidebar { align-items: stretch; padding-inline: 10px; }
+  .ef-brand { justify-content: flex-start; padding-inline: 5px; }
+  .ef-brand > span:last-child { display: block; }
+  .ef-sidebar-nav a { justify-content: flex-start; gap: 9px; padding-inline: 9px; font-size: 12px; }
+  .ef-sidebar-nav a span { width: 18px; font-size: 16px; }
+  .ef-sidebar-promo { display: flex; }
+  .ef-hero-showcase { grid-template-columns: minmax(0,1fr) minmax(0,1fr); grid-template-rows: 235px auto; min-height: 438px; padding-top: 155px; }
+  .ef-crystal-stage { grid-column: 1 / -1; grid-row: 1; min-height: 230px; height: 230px; }
+  .ef-crystal-image { width: 195px; max-height: 230px; }
+  .ef-hero-card-groq { grid-column: 1; grid-row: 2; }
+  .ef-hero-card-openrouter { grid-column: 2; grid-row: 2; }
+  .ef-hero-model-card { min-height: 225px; padding: 14px; }
+  .ef-hero-card-body { grid-template-columns: 80px minmax(0,1fr); gap: 9px; }
+  .ef-hero-ring { width: 78px; }
+  .ef-hero-score-value { font-size: 24px; }
+}
+
+/* Data presentation: horizontal score bars first, benchmark rows below. */
+.ef-benchmark-visuals { width: 100%; min-width: 0; }
+.ef-horizontal-score-chart { display: grid; gap: 18px; min-width: 0; padding: 18px; border: 1px solid rgba(255,255,255,.07); border-radius: 14px; background: rgba(6,12,27,.62); }
+.ef-horizontal-score-row { display: grid; min-width: 0; grid-template-columns: minmax(100px,150px) minmax(0,1fr) 52px; align-items: center; gap: 14px; }
+.ef-horizontal-score-label { display: flex; min-width: 0; align-items: center; gap: 9px; color: rgba(240,242,255,.82); font-size: 13px; font-weight: 700; }
+.ef-horizontal-score-label .ef-legend-dot { flex: 0 0 9px; }
+.ef-horizontal-score-track { height: 16px; min-width: 0; overflow: hidden; border: 1px solid rgba(255,255,255,.08); border-radius: 999px; background: rgba(157,169,211,.10); }
+.ef-horizontal-score-fill { height: 100%; min-width: 0; border-radius: inherit; transition: width .65s ease; }
+.ef-horizontal-score-value { color: #f7f6ff; font-size: 14px; font-variant-numeric: tabular-nums; text-align: right; }
+.ef-horizontal-score-empty { grid-column: 1 / -1; margin: 0; color: rgba(229,233,250,.44); font-size: 12px; text-align: center; }
+#benchmark-section { display: flex; flex-direction: column; }
+#benchmark-section .ef-benchmark-visuals { order: 2; }
+#benchmark-section .ef-benchmark-table-wrap { order: 3; margin-top: 20px; }
+#benchmark-section > h2 { order: 0; }
+#benchmark-section > p { order: 1; }
+#benchmark-section > p[role="status"] { order: 1; }
+
+.ef-safe-wrap { min-width: 0; overflow-wrap: anywhere; word-break: break-word; }
+.ef-markdown-output { width: 100%; overflow-wrap: anywhere; }
+.ef-markdown-table-scroll { display: block; max-width: 100%; }
+
+@media (max-width: 800px) {
+  .ef-sidebar { position: fixed; z-index: 80; inset: auto 0 0; display: block; width: 100%; height: auto; min-height: 0; padding: 0; border: 0; border-top: 1px solid rgba(174,162,234,.24); background: linear-gradient(180deg,rgba(17,21,47,.97),rgba(7,10,25,.99)); box-shadow: 0 -12px 35px rgba(0,0,0,.34); backdrop-filter: blur(22px); }
+  .ef-sidebar > .ef-brand,.ef-sidebar-promo { display: none; }
+  .ef-sidebar-nav { display: grid; width: 100%; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 1px; margin: 0; padding: 7px 6px calc(7px + env(safe-area-inset-bottom)); overflow: visible; }
+  .ef-sidebar-nav a { display: flex; min-width: 0; min-height: 52px; flex-direction: column; justify-content: center; gap: 2px; padding: 4px 2px; border-radius: 9px; color: #aeb5cd; font-size: 9px; line-height: 1.1; text-align: center; white-space: normal; overflow-wrap: anywhere; }
+  .ef-sidebar-nav a span { width: auto; color: #aeb8d7; font-size: 17px; line-height: 1; }
+  .ef-sidebar-nav a.ef-sidebar-active { box-shadow: inset 0 2px #cf8cff, inset 0 0 0 1px rgba(191,157,255,.12); }
+  .ef-sidebar-nav a.ef-sidebar-active span { color: #e4baff; }
+  .ef-dashboard-main { margin-left: 0; padding-bottom: calc(79px + env(safe-area-inset-bottom)); }
+  .ef-topbar { min-height: 55px; gap: 10px; padding: 0 15px; }
+  .ef-mobile-brand { display: inline-flex; align-items: center; }
+  .ef-mobile-brand .ef-brand-mark { width: 32px; height: 32px; font-size: 21px; }
+  .ef-breadcrumb,.ef-topbar-links { display: none; }
+  .ef-user-wrap { margin-left: auto; }
+  .ef-comparison-hero { min-height: 0; padding: 0 0 12px; overflow: visible; }
+  .ef-hero-heading { position: relative; top: auto; left: auto; width: auto; margin: 20px 16px 12px; }
+  .ef-hero-heading .ef-eyebrow { margin-bottom: 7px; font-size: 9px; }
+  .ef-hero-heading h1 { font-size: clamp(30px,8vw,38px); }
+  .ef-hero-subtitle { max-width: 100%; margin-top: 8px; font-size: 13px; line-height: 1.55; }
+  .ef-hero-showcase { display: flex; min-height: 0; flex-direction: column; align-items: stretch; gap: 13px; padding: 0 16px 10px; }
+  .ef-crystal-stage { order: -1; width: min(100%,320px); min-height: 210px; height: 210px; align-self: center; margin: 0 auto -3px; }
+  .ef-crystal-image { width: 170px; max-height: 205px; }
+  .ef-crystal-orbit { width: 93%; height: 36%; }
+  .ef-crystal-pedestal { bottom: 0; width: 72%; }
+  .ef-crystal-ai { font-size: 29px; }
+  .ef-hero-model-card { width: 100%; min-height: 0; padding: 15px; }
+  .ef-hero-card-groq { order: 0; }
+  .ef-hero-card-openrouter { order: 1; }
+  .ef-hero-card-body { grid-template-columns: 88px minmax(0,1fr); gap: 12px; }
+  .ef-hero-ring { width: 84px; }
+  .ef-hero-answer { width: 100%; }
+  .ef-hero-excerpt { max-height: 92px; }
+  .ef-provider-legend { display: none; }
+  .ef-page-content > section:not(.ef-comparison-hero) { padding-right: 16px !important; padding-left: 16px !important; }
+  .ef-page-content > #saved-cases { order: 2; }
+  .ef-page-content > #benchmark-section { order: 1; }
+  .ef-page-content > #agent-section { order: 3; }
+  .ef-page-content > #create { order: 4; }
+  #benchmark-section { min-width: 0; }
+  .ef-horizontal-score-chart { gap: 15px; padding: 14px 12px; }
+  .ef-horizontal-score-row { grid-template-columns: minmax(84px,105px) minmax(0,1fr) 42px; gap: 9px; }
+  .ef-horizontal-score-label { gap: 6px; font-size: 11px; }
+  .ef-horizontal-score-value { font-size: 12px; }
+  .ef-benchmark-table-wrap { width: 100%; max-width: 100%; overflow-x: auto; overscroll-behavior-inline: contain; }
+  .ef-markdown-table-scroll { overflow-x: auto; overscroll-behavior-inline: contain; }
+  .ef-dashboard-footer { margin-top: 14px; }
+  .ef-landing-hero { padding-top: 30px !important; padding-bottom: 22px !important; }
+  .ef-landing-crystal { top: 0; right: -60px; width: 220px; height: 260px; opacity: .28; }
+  .ef-landing-page .ef-workflow-grid { grid-template-columns: 1fr !important; gap: 12px; margin-top: 24px !important; }
+  .ef-landing-page .ef-workflow-grid article { width: 100%; min-width: 0; padding: 18px; }
+  .ef-landing-page .ef-workflow-grid article > div:nth-child(2) { margin-bottom: 18px; }
+  .ef-landing-page footer { padding-top: 10px !important; padding-bottom: 13px !important; }
+  .ef-auth-page { padding: 24px 14px; }
+  .ef-safe-wrap,.ef-markdown-output { min-width: 0; max-width: 100%; }
+  .ef-dashboard-main .md\:grid-cols-2 { grid-template-columns: minmax(0,1fr) !important; }
+}
+@media (max-width: 420px) {
+  .ef-hero-card-body { grid-template-columns: 76px minmax(0,1fr); gap: 10px; }
+  .ef-hero-ring { width: 74px; padding: 5px; }
+  .ef-hero-score-value { font-size: 23px; }
+  .ef-hero-model-card { padding: 13px; }
+  .ef-hero-winner { top: 10px; right: 10px; font-size: 9px; }
+  .ef-horizontal-score-row { grid-template-columns: 78px minmax(0,1fr) 38px; gap: 7px; }
+  .ef-horizontal-score-label { font-size: 10px; }
+  .ef-sidebar-nav a { font-size: 8px; }
+}
+
+/* Keep the reference sequence: hero, benchmark comparison, then saved answers. */
+.ef-page-content > #benchmark-section { order: 1; }
+.ef-page-content > #saved-cases { order: 2; }
+@media (max-width: 800px) {
+  .ef-model-answer-grid { grid-template-columns: minmax(0,1fr) !important; }
+  .ef-model-answer-grid > * { width: 100%; min-width: 0; }
+}
+
+.ef-page-content > #agent-section { order: 3; }
+.ef-page-content > #create { order: 4; }
+.ef-page-content > .ef-dashboard-footer { order: 5; }
+
+@media (max-width: 800px) {
+  .ef-page-content > section:not(.ef-comparison-hero) { width: 100%; min-width: 0; max-width: 100%; }
+  .ef-model-answer-grid { width: 100%; min-width: 0; }
+  .ef-model-answer-grid > * { max-width: 100%; }
+  .ef-benchmark-table-wrap { width: 100%; min-width: 0; }
+  .ef-markdown-table-scroll { width: 100%; min-width: 0; max-width: 100%; overflow-x: auto; }
+}
+
+.ef-page-content > section:not(.ef-comparison-hero) { width: 100%; min-width: 0; }
+
+@media (max-width: 800px) {
+  .ef-landing-page { min-height: auto; }
+}
