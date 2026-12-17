@@ -3,6 +3,9 @@
 import { FormEvent, useEffect, useRef, useState } from 'react';
 import { UserButton } from '@clerk/nextjs';
 import Link from 'next/link';
+import Image from 'next/image';
+import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 
 type TestCase = { id: number; question: string; expected_answer: string; category: string; created_at: string };
 type EvaluationResult = {
@@ -274,43 +277,62 @@ export default function Home() {
   }
 
   return (
-    <main className="ef-app-shell min-h-screen overflow-hidden text-white">
-      <div className="pointer-events-none fixed inset-0 overflow-hidden">
+    <main className="ef-app-shell ef-dashboard-shell min-h-screen overflow-hidden text-white">
+      <div className="ef-ambient pointer-events-none fixed inset-0 overflow-hidden">
         <div className="absolute -left-40 -top-40 h-[520px] w-[520px] rounded-full bg-violet-600/20 blur-[140px]" />
         <div className="absolute right-[-180px] top-[30%] h-[480px] w-[480px] rounded-full bg-cyan-500/10 blur-[140px]" />
         <div className="absolute bottom-[-220px] left-[25%] h-[500px] w-[500px] rounded-full bg-fuchsia-500/10 blur-[160px]" />
         <div className="absolute inset-0 bg-[linear-gradient(rgba(255,255,255,0.025)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.025)_1px,transparent_1px)] bg-[size:56px_56px]" />
       </div>
 
-      <nav className="relative z-10 mx-auto flex max-w-6xl items-center justify-between px-5 py-6 sm:px-8">
-        <Link href="/" className="flex items-center gap-3" aria-label="EvalForge AI home">
-          <span className="grid h-10 w-10 place-items-center rounded-xl border border-white/15 bg-white/10 text-lg font-black shadow-[0_0_30px_rgba(139,92,246,0.25)]">E</span>
-          <span className="text-sm font-bold tracking-tight sm:text-base">EvalForge <span className="text-violet-300">AI</span></span>
+      <aside className="ef-sidebar" aria-label="Dashboard navigation">
+        <Link href="/" className="ef-brand" aria-label="EvalForge AI home">
+          <span className="ef-brand-mark">E</span>
+          <span><strong>EvalForge AI</strong><small>AURORA LAB</small></span>
         </Link>
-        <UserButton />
-      </nav>
+        <nav className="ef-sidebar-nav">
+          <a href="#top"><span aria-hidden="true">⌂</span>Dashboard</a>
+          <a href="#saved-cases" className="ef-sidebar-active"><span aria-hidden="true">✦</span>Model Comparison</a>
+          <a href="#benchmark-heading"><span aria-hidden="true">◴</span>Benchmarks</a>
+          <a href="#saved-cases"><span aria-hidden="true">▤</span>Saved Test Cases</a>
+          <a href="#agent-heading"><span aria-hidden="true">◇</span>AI Agent</a>
+          <a href="#create"><span aria-hidden="true">＋</span>Create Test Case</a>
+        </nav>
+        <div className="ef-sidebar-promo"><strong>Better Evals</strong><span>Brighter Models</span><i aria-hidden="true">✧</i></div>
+      </aside>
 
-      <section id="top" className="relative z-10 mx-auto max-w-6xl px-5 pb-20 pt-12 sm:px-8 sm:pt-20 lg:pb-28">
-        <div className="max-w-3xl">
-          <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-violet-300/20 bg-violet-300/5 px-3 py-2 text-xs font-semibold text-violet-200"><span className="h-1.5 w-1.5 rounded-full bg-emerald-400 shadow-[0_0_10px_#34d399]" /> AI model evaluation, made clear</div>
-          <h1 className="text-5xl font-black leading-[0.95] tracking-[-0.06em] sm:text-7xl lg:text-8xl">EvalForge <span className="bg-gradient-to-r from-violet-300 via-fuchsia-300 to-cyan-300 bg-clip-text text-transparent">AI</span></h1>
-          <p className="mt-6 text-xl font-semibold tracking-tight text-white/80 sm:text-2xl">Test. Score. Compare AI Models.</p>
-          <p className="mt-5 max-w-2xl text-sm leading-7 text-white/45 sm:text-base">Your workspace for creating repeatable AI test cases. Give models the same challenge and evaluate their answers consistently.</p>
-        </div>
+      <div className="ef-dashboard-main">
+        <header className="ef-topbar">
+          <p className="ef-breadcrumb">Explore <span>›</span> Evaluate <span>›</span> Elevate <span>›</span></p>
+          <nav className="ef-topbar-links" aria-label="Dashboard sections">
+            <a href="#saved-cases">MODELS</a><span>/</span><a href="#benchmark-heading">METRICS</a><span>/</span><a href="#benchmark-heading">INSIGHTS</a>
+          </nav>
+          <div className="ef-user-wrap"><UserButton /></div>
+        </header>
 
-        <div className="mt-16 grid gap-4 md:grid-cols-3">
-          {workflow.map((item) => (
-            <article key={item.number} className="ef-glass-card group relative overflow-hidden rounded-2xl border border-white/10 bg-white/[0.045] p-6 backdrop-blur-xl transition hover:-translate-y-1 hover:border-violet-300/30 hover:bg-white/[0.07]">
-              <div className="absolute right-5 top-5 text-4xl font-black text-white/[0.05]">{item.number}</div>
-              <div className="mb-8 grid h-11 w-11 place-items-center rounded-xl border border-violet-300/20 bg-gradient-to-br from-violet-500/25 to-cyan-400/10 text-xl text-violet-200">{item.icon}</div>
-              <h2 className="text-base font-bold">{item.title}</h2>
-              <p className="mt-3 text-sm leading-6 text-white/45">{item.description}</p>
-            </article>
-          ))}
-        </div>
-      </section>
+        <div className="ef-page-content">
+          <section id="top" className="ef-comparison-hero">
+            <div className="ef-hero-copy">
+              <p className="ef-eyebrow">AI MODEL EVALUATION FOR REAL-WORLD IMPACT</p>
+              <h1>Model Comparison</h1>
+              <p className="ef-hero-subtitle">Benchmark performance. Uncover insights. Choose the best model for your use case.</p>
+              <p className="ef-hero-existing">Your workspace for creating repeatable AI test cases. Give models the same challenge and evaluate their answers consistently.</p>
+            </div>
+            <div className="ef-crystal-stage" aria-hidden="true">
+              <div className="ef-crystal-aura" />
+              <div className="ef-crystal-orbit ef-crystal-orbit-one" />
+              <div className="ef-crystal-orbit ef-crystal-orbit-two" />
+              <div className="ef-crystal-pedestal" />
+              <Image src="/images/aurora-ai-crystal.webp" alt="" width={900} height={1200} priority className="ef-crystal-image" />
+              <span className="ef-crystal-ai">AI</span>
+            </div>
+            <div className="ef-provider-legend" aria-label="Compared providers">
+              <span><i className="ef-legend-dot ef-legend-groq" />Groq</span>
+              <span><i className="ef-legend-dot ef-legend-openrouter" />OpenRouter</span>
+            </div>
+          </section>
 
-      <section className="relative z-10 mx-auto max-w-6xl px-5 pb-16 sm:px-8" aria-labelledby="agent-heading">
+      <section id="agent-section" className="relative z-10 mx-auto max-w-6xl px-5 pb-16 sm:px-8" aria-labelledby="agent-heading">
         <div className="ef-glass-card rounded-3xl border border-violet-300/15 bg-gradient-to-br from-violet-500/[0.08] via-white/[0.035] to-cyan-400/[0.04] p-5 shadow-2xl shadow-violet-950/20 sm:p-7">
           <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
             <div>
@@ -423,7 +445,7 @@ export default function Home() {
       </section>
 
 
-        <section className="relative z-10 mx-auto max-w-6xl px-5 pb-24 sm:px-8">
+        <section id="saved-cases" className="relative z-10 mx-auto max-w-6xl px-5 pb-24 sm:px-8">
           <h2 className="text-2xl font-bold">Saved Test Cases</h2>
           <p className="mt-2 text-sm text-white/45">Real data from Neon. Refresh the page, ye list phir bhi rahegi.</p>
           {loading ? (
@@ -489,7 +511,20 @@ export default function Home() {
                                     </div>
                                     {result?.success ? (
                                       <>
-                                        <p className="mt-4 whitespace-pre-wrap text-sm leading-6 text-white/75">{result.answer}</p>
+                                        <div className="ef-markdown-output mt-4 min-w-0 text-sm leading-6 text-white/75">
+                                          <ReactMarkdown
+                                            remarkPlugins={[remarkGfm]}
+                                            components={{
+                                              table: ({ children, ...props }) => (
+                                                <div className="ef-markdown-table-scroll">
+                                                  <table {...props}>{children}</table>
+                                                </div>
+                                              ),
+                                            }}
+                                          >
+                                            {result.answer || ''}
+                                          </ReactMarkdown>
+                                        </div>
                                         <p className="mt-3 border-t border-white/10 pt-3 text-xs leading-5 text-cyan-100/70">{result.scoreReason} Latency: {result.latencyMs} ms.</p>
                                       </>
                                     ) : (
@@ -512,7 +547,7 @@ export default function Home() {
           )}
         </section>
 
-        <section className="relative z-10 mx-auto max-w-6xl px-5 pb-24 sm:px-8" aria-labelledby="benchmark-heading">
+        <section id="benchmark-section" className="relative z-10 mx-auto max-w-6xl px-5 pb-24 sm:px-8" aria-labelledby="benchmark-heading">
           <h2 id="benchmark-heading" className="text-2xl font-bold">Benchmark</h2>
           <p className="mt-2 text-sm text-white/45">Your saved runs by model. Measured provider requests, including failures, count toward latency; missing-key checks do not.</p>
           {benchmarkError && <p role="status" className="mt-3 text-sm text-amber-200/80">{benchmarkError}</p>}
@@ -594,7 +629,9 @@ export default function Home() {
           </div>
         </section>
 
-      <footer className="relative z-10 border-t border-white/10 px-5 py-7 text-center text-xs text-white/30 sm:px-8"><p>EvalForge AI · Dashboard</p><p className="mt-2">Built for transparent AI model evaluation. Create and manage your private test cases.</p></footer>
+          <footer className="ef-dashboard-footer"><p>EvalForge AI · Dashboard</p><p>Built for transparent AI model evaluation. Create and manage your private test cases.</p></footer>
+        </div>
+      </div>
     </main>
   );
 }

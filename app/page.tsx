@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import Image from 'next/image';
 import { UserButton } from '@clerk/nextjs';
 import { auth } from '@clerk/nextjs/server';
 
@@ -12,7 +13,7 @@ export default async function Home() {
   const { userId } = await auth();
 
   return (
-    <main className="ef-app-shell min-h-screen overflow-hidden text-white">
+    <main className="ef-app-shell ef-landing-page min-h-screen overflow-hidden text-white">
       <div className="pointer-events-none fixed inset-0 overflow-hidden">
         <div className="absolute -left-40 -top-40 h-[520px] w-[520px] rounded-full bg-violet-600/20 blur-[140px]" />
         <div className="absolute right-[-180px] top-[30%] h-[480px] w-[480px] rounded-full bg-cyan-500/10 blur-[140px]" />
@@ -38,7 +39,8 @@ export default async function Home() {
         )}
       </nav>
 
-      <section className="relative z-10 mx-auto max-w-6xl px-5 pb-20 pt-12 sm:px-8 sm:pt-20 lg:pb-28">
+      <section className="ef-landing-hero relative z-10 mx-auto max-w-6xl px-5 pb-8 pt-12 sm:px-8 sm:pt-16">
+        <div className="ef-landing-crystal" aria-hidden="true"><Image src="/images/aurora-ai-crystal.webp" alt="" width={900} height={1200} priority /></div>
         <div className="max-w-3xl">
           <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-violet-300/20 bg-violet-300/5 px-3 py-2 text-xs font-semibold text-violet-200"><span className="h-1.5 w-1.5 rounded-full bg-emerald-400 shadow-[0_0_10px_#34d399]" /> AI model evaluation, made clear</div>
           <h1 className="text-5xl font-black leading-[0.95] tracking-[-0.06em] sm:text-7xl lg:text-8xl">EvalForge <span className="bg-gradient-to-r from-violet-300 via-fuchsia-300 to-cyan-300 bg-clip-text text-transparent">AI</span></h1>
@@ -56,7 +58,7 @@ export default async function Home() {
           </div>
         </div>
 
-        <div className="mt-16 grid gap-4 md:grid-cols-3">
+        <div className="ef-workflow-grid mt-10 grid grid-cols-1 gap-4 md:grid-cols-3">
           {workflow.map((item) => (
           <article key={item.number} className="ef-glass-card group relative overflow-hidden rounded-2xl border border-white/10 bg-white/[0.045] p-6 backdrop-blur-xl transition hover:-translate-y-1 hover:border-violet-300/30 hover:bg-white/[0.07]">
               <div className="absolute right-5 top-5 text-4xl font-black text-white/[0.05]">{item.number}</div>
