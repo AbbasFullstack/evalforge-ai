@@ -19,6 +19,8 @@ export type EvaluationModelConfig = {
 };
 
 const modelListCacheSeconds = 60 * 60 * 24;
+// Groq's /models list also includes models intended for audio, speech, or moderation endpoints.
+const groqNonChatModelId = /(whisper|distil-whisper|orpheus|prompt[-_]?guard|guard[-_]?\d|safety|safeguard|moderation|playai[-_]?tts|\btts\b|speech|transcription|audio)/i;
 const configurations: Record<DiscoverableProvider, Omit<EvaluationModelConfig, 'model'> & { modelsEndpoint: string }> = {
   Groq: {
     provider: 'Groq',
@@ -60,6 +62,7 @@ async function fetchProviderModels(provider: DiscoverableProvider): Promise<Prov
     const payload = await response.json() as { data?: Array<{ id?: unknown; name?: unknown }> };
     const models = (Array.isArray(payload.data) ? payload.data : [])
       .filter((item): item is { id: string; name?: unknown } => typeof item?.id === 'string')
+      .filter((item) => provider !== 'Groq' || !groqNonChatModelId.test(item.id))
       .filter((item) => provider !== 'OpenRouter' || item.id.endsWith(':free'))
       .map((item) => ({ id: item.id, name: typeof item.name === 'string' && item.name.trim() ? item.name : item.id }))
       .sort((a, b) => a.id.localeCompare(b.id));

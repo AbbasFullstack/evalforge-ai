@@ -398,7 +398,7 @@ export default function Home() {
 
       <div className="ef-dashboard-main">
         <header className="ef-topbar">
-          <Link href="/" className="ef-mobile-brand" aria-label="EvalForge AI home"><span className="ef-brand-mark">E</span></Link>
+          <Link href="/" className="ef-mobile-brand" aria-label="EvalForge AI home"><span className="ef-brand-mark">E</span><span className="ef-mobile-brand-copy"><strong>EvalForge <i>AI</i></strong><small>AURORA LAB</small></span></Link>
           <p className="ef-breadcrumb">Explore <span>›</span> Evaluate <span>›</span> Elevate <span>›</span></p>
           <nav className="ef-topbar-links" aria-label="Dashboard sections">
             <a href="#saved-cases">MODELS</a><span>/</span><a href="#benchmark-heading">METRICS</a><span>/</span><a href="#benchmark-heading">INSIGHTS</a>
@@ -470,7 +470,7 @@ export default function Home() {
                 <h2 id="model-slots-heading" className="text-lg font-bold">Select two models</h2>
                 <p className="mt-1 text-xs text-white/45">Choose a different provider for each slot. Model options come from provider model lists and are cached for 24 hours.</p>
               </div>
-              <div className="grid gap-4 md:grid-cols-2">
+              <div className="ef-model-slots-grid grid gap-4 md:grid-cols-2">
                 {([
                   { key: 'A' as const, title: 'Slot A', value: slotA, otherProvider: slotB.provider },
                   { key: 'B' as const, title: 'Slot B', value: slotB, otherProvider: slotA.provider },
@@ -628,46 +628,43 @@ export default function Home() {
       </section>
 
 
-        <section id="saved-cases" className="relative z-10 mx-auto max-w-6xl px-5 pb-24 sm:px-8">
-          <h2 className="text-2xl font-bold">Saved Test Cases</h2>
-          <p className="mt-2 text-sm text-white/45">Real data from Neon. Refresh the page, ye list phir bhi rahegi.</p>
+        <section id="saved-cases" className="ef-saved-cases-section relative z-10 mx-auto max-w-6xl px-5 pb-24 sm:px-8">
+          <div className="ef-saved-cases-heading">
+            <div><p className="ef-saved-cases-eyebrow">YOUR WORKSPACE</p><h2>Saved Test Cases</h2><p>{testCases.length} test case{testCases.length === 1 ? '' : 's'} ready for evaluation</p></div>
+            <a href="#create" className="ef-saved-new-case"><span aria-hidden="true">＋</span> New Test Case</a>
+          </div>
           {loading ? (
-            <p className="mt-6 text-sm text-white/50">Loading...</p>
+            <p className="ef-saved-empty">Loading saved cases…</p>
           ) : testCases.length === 0 ? (
-            <p className="mt-6 rounded-2xl border border-white/10 bg-white/[0.04] p-5 text-sm text-white/50">Abhi koi test case saved nahi hai. Upar form se pehla save karo.</p>
+            <p className="ef-saved-empty">No test cases saved yet. Create your first test case to begin a comparison.</p>
           ) : (
             <div className="mt-6 grid gap-4">
               {testCases.map((item) => (
-                <article key={item.id} className="ef-glass-card rounded-2xl border border-white/10 bg-white/[0.04] p-5">
-                  <div className="flex items-center justify-between gap-3">
-                    <span className="rounded-md bg-violet-500/20 px-2 py-1 text-xs text-violet-200">{item.category}</span>
-                    <button onClick={() => handleDelete(item.id)} className="rounded-md border border-red-300/20 px-3 py-1 text-xs text-red-200">Delete</button>
+                <article key={item.id} className="ef-glass-card ef-saved-case-card">
+                  <div className="ef-saved-case-heading-row">
+                    <span className="ef-saved-case-bookmark" aria-hidden="true">▰</span>
+                    <div className="ef-saved-question-wrap"><p className="ef-saved-question">{item.question}</p><span className="ef-saved-category">✦ {item.category}</span></div>
+                    <button type="button" onClick={() => handleDelete(item.id)} className="ef-saved-delete" aria-label={`Delete test case ${item.id}`} title="Delete test case">Delete</button>
                   </div>
-                  <p className="mt-4 text-sm font-semibold leading-6">{item.question}</p>
-                  <p className="mt-2 text-sm leading-6 text-white/55">{item.expected_answer}</p>
+                  <p className="ef-saved-meta">Saved test case <span>·</span> #{item.id}</p>
                   {(evaluations[item.id]?.length ?? 0) > 0 && (
-                      <div className="mt-4 flex flex-wrap items-center gap-2">
+                      <div className="ef-saved-score-row">
                         {(evaluations[item.id] || []).filter((r) => r.success && r.score != null).map((r) => (
-                          <span key={r.provider} className="rounded-full border border-white/15 bg-white/[0.05] px-3 py-1 text-xs font-bold text-white/85">{r.provider} {r.score}/100</span>
+                          <span key={r.provider} className={`ef-saved-score-pill ${r.provider === 'Groq' ? 'ef-saved-score-groq' : 'ef-saved-score-openrouter'}`}><i aria-hidden="true">{r.provider === 'Groq' ? 'G' : '⬡'}</i><span>{r.provider}</span><strong>{r.score}<small>/100</small></strong></span>
                         ))}
-                        <button type="button" onClick={() => setOpenReportId(openReportId === item.id ? null : item.id)} className="rounded-full border border-violet-300/40 bg-violet-500/15 px-4 py-1.5 text-xs font-bold text-violet-100">{openReportId === item.id ? 'Hide Report' : 'View Report'}</button>
                       </div>
                     )}
-                    <button
-                    type="button"
-                    onClick={() => handleEvaluate(item.id)}
-                    disabled={runningTestCaseIds.includes(item.id)}
-                    className="mt-5 rounded-xl bg-gradient-to-r from-violet-500 to-fuchsia-500 px-4 py-2.5 text-sm font-bold shadow-lg shadow-violet-900/20 transition hover:opacity-90 disabled:cursor-wait disabled:opacity-50"
-                  >
-                    {runningTestCaseIds.includes(item.id) ? 'Running both models…' : 'Run Evaluation'}
-                  </button>
+                  <div className="ef-saved-case-actions">
+                    {(evaluations[item.id]?.length ?? 0) > 0 && <button type="button" onClick={() => setOpenReportId(openReportId === item.id ? null : item.id)} className="ef-saved-report-button"><span aria-hidden="true">▤</span> {openReportId === item.id ? 'Hide Report' : 'View Report'}</button>}
+                    <button type="button" onClick={() => handleEvaluate(item.id)} disabled={runningTestCaseIds.includes(item.id)} className="ef-saved-run-button"><span aria-hidden="true">▷</span> {runningTestCaseIds.includes(item.id) ? 'Running both models…' : 'Run Evaluation'}</button>
+                  </div>
                   {evaluationErrors[item.id] && (
                     <p role="alert" className="mt-3 rounded-xl border border-red-300/20 bg-red-300/5 px-3 py-2 text-sm text-red-200">
                       {evaluationErrors[item.id]}
                     </p>
                   )}
                   {(evaluations[item.id]?.length ?? 0) > 0 && openReportId === item.id && (
-                    <div className="mt-5 border-t border-white/10 pt-5">
+                    <div className="ef-saved-report-panel">
                       {(() => {
                         const caseResults = evaluations[item.id] || [];
                         const successful = caseResults.filter((result) => result.success && result.score !== null);
@@ -678,6 +675,7 @@ export default function Home() {
                           : null;
                         return (
                           <>
+                            <div className="ef-saved-expected-answer"><p className="ef-saved-report-label">Expected Answer</p><p>{item.expected_answer}</p></div>
                             <div className="ef-model-answer-grid grid gap-3">
                               {caseResults.map((result) => {
                                 const providerClass = result.provider === 'Groq' ? 'ef-provider-groq' : 'ef-provider-openrouter';
