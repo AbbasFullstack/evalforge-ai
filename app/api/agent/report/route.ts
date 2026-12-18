@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { auth } from '@clerk/nextjs/server';
 import { ensureAgentRunsTable, ensureEvaluationResultsTable, ensureTable, sql } from '../../../../lib/db';
-import { evaluationModels } from '../../../../lib/evaluation';
+import { isAllowedProvider, storedModelKey, type ProviderName } from '../../../../lib/provider-catalog';
 
 type StoredEvaluation = {
   model: string;
@@ -17,15 +17,31 @@ export async function POST(request: Request) {
   }
 
   let testCaseId: number;
+  let slotA: { provider: ProviderName; model: string } | null;
+  let slotB: { provider: ProviderName; model: string } | null;
   try {
     const body = await request.json();
     testCaseId = Number(body.test_case_id);
+    const parseSlot = (value: unknown) => {
+      if (!value || typeof value !== 'object') return null;
+      const slot = value as { provider?: unknown; model?: unknown };
+      if (!isAllowedProvider(slot.provider) || typeof slot.model !== 'string' || !slot.model.trim()) return null;
+      return { provider: slot.provider, model: slot.model.trim() };
+    };
+    slotA = parseSlot(body.slot_a);
+    slotB = parseSlot(body.slot_b);
   } catch {
-    return NextResponse.json({ error: 'A valid test_case_id is required.' }, { status: 400 });
+    return NextResponse.json({ error: 'A valid test_case_id and two selected model slots are required.' }, { status: 400 });
   }
 
   if (!Number.isSafeInteger(testCaseId) || testCaseId < 1) {
     return NextResponse.json({ error: 'A valid test_case_id is required.' }, { status: 400 });
+  }
+  if (!slotA || !slotB) {
+    return NextResponse.json({ error: 'Choose a provider and a model for both slots.' }, { status: 400 });
+  }
+  if (slotA.provider === slotB.provider) {
+    return NextResponse.json({ error: 'Slot A and Slot B must use different providers.' }, { status: 400 });
   }
 
   try {
@@ -47,8 +63,9 @@ export async function POST(request: Request) {
       ORDER BY model, created_at DESC, id DESC
     ` as unknown as StoredEvaluation[];
 
-    const modelResults = evaluationModels.map((config) => {
-      const row = savedRows.find((saved) => saved.model === config.model);
+    const selectedModels = [slotA, slotB];
+    const modelResults = selectedModels.map((config) => {
+      const row = savedRows.find((saved) => saved.model === storedModelKey(config.provider, config.model));
       const success = row !== undefined && row.score !== null && row.error === null;
       return {
         provider: config.provider,

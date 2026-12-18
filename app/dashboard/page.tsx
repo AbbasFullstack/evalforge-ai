@@ -6,6 +6,7 @@ import Link from 'next/link';
 import Image from 'next/image';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
+import type { ProviderCatalogEntry, ProviderName } from '../../lib/provider-catalog';
 
 type TestCase = { id: number; question: string; expected_answer: string; category: string; created_at: string };
 type EvaluationResult = {
@@ -21,6 +22,8 @@ type EvaluationResult = {
 };
 type BenchmarkRow = {
   model: string;
+  provider: string;
+  modelKey: string;
   average_score: number | null;
   average_latency_ms: number | null;
   scored_runs: number;
@@ -33,6 +36,9 @@ type AgentRun = {
   summary: string;
   created_at: string;
 };
+type ModelSlot = { provider: ProviderName | ''; model: string };
+
+const selectableProviders: ProviderName[] = ['Groq', 'OpenRouter', 'OrcaRouter', 'Fast Router'];
 
 const benchmarkModels = [
   { provider: 'Groq', model: 'openai/gpt-oss-120b' },
@@ -72,6 +78,11 @@ export default function Home() {
   const [openReportId, setOpenReportId] = useState<number | null>(null);
   const [featuredTestCaseId, setFeaturedTestCaseId] = useState<number | null>(null);
   const [benchmark, setBenchmark] = useState<BenchmarkRow[]>([]);
+  const [providerCatalog, setProviderCatalog] = useState<ProviderCatalogEntry[]>([]);
+  const [catalogLoading, setCatalogLoading] = useState(true);
+  const [slotA, setSlotA] = useState<ModelSlot>({ provider: '', model: '' });
+  const [slotB, setSlotB] = useState<ModelSlot>({ provider: '', model: '' });
+  const [slotSelectionError, setSlotSelectionError] = useState('');
   const [benchmarkError, setBenchmarkError] = useState('');
   const [runningTestCaseIds, setRunningTestCaseIds] = useState<number[]>([]);
   const [evaluationErrors, setEvaluationErrors] = useState<Record<number, string>>({});
@@ -137,7 +148,64 @@ export default function Home() {
     return () => { active = false; };
   }, []);
 
+  useEffect(() => {
+    let active = true;
+    fetch('/api/model-catalog')
+      .then(async (res) => {
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Model list load failed.');
+        if (active) setProviderCatalog(data.providers || []);
+      })
+      .catch(() => {
+        if (active) setProviderCatalog(selectableProviders.map((provider) => ({
+          provider,
+          available: false,
+          reason: 'Provider model list could not be loaded.',
+          models: [],
+        })));
+      })
+      .finally(() => { if (active) setCatalogLoading(false); });
+    return () => { active = false; };
+  }, []);
+
+  function updateSlotProvider(slot: 'A' | 'B', value: string) {
+    if (value === '') {
+      setSlotSelectionError('');
+      const setter = slot === 'A' ? setSlotA : setSlotB;
+      setter({ provider: '', model: '' });
+      return;
+    }
+    if (!selectableProviders.includes(value as ProviderName)) return;
+    const otherProvider = slot === 'A' ? slotB.provider : slotA.provider;
+    if (value === otherProvider) {
+      setSlotSelectionError('Slot A and Slot B must use different providers.');
+      return;
+    }
+    setSlotSelectionError('');
+    const setter = slot === 'A' ? setSlotA : setSlotB;
+    setter({ provider: value as ProviderName, model: '' });
+  }
+
+  function updateSlotModel(slot: 'A' | 'B', model: string) {
+    setSlotSelectionError('');
+    const setter = slot === 'A' ? setSlotA : setSlotB;
+    setter((current) => ({ ...current, model }));
+  }
+
+  const selectedSlotsValid = Boolean(
+    slotA.provider && slotA.model && slotB.provider && slotB.model &&
+    slotA.provider !== slotB.provider &&
+    providerCatalog.find((entry) => entry.provider === slotA.provider)?.models.some((model) => model.id === slotA.model) &&
+    providerCatalog.find((entry) => entry.provider === slotB.provider)?.models.some((model) => model.id === slotB.model),
+  );
+
   async function handleRunAgent() {
+    if (!selectedSlotsValid || !slotA.provider || !slotB.provider) {
+      setAgentPhase('error');
+      setAgentStep(1);
+      setAgentMessage('Select two available models from different providers before running the agent.');
+      return;
+    }
     if (agentBusy.current) return;
     agentBusy.current = true;
     let activeStep = 1;
@@ -161,7 +229,7 @@ export default function Home() {
       const evaluateResponse = await fetch('/api/evaluate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ test_case_id: testCase.id }),
+        body: JSON.stringify({ test_case_id: testCase.id, slot_a: slotA, slot_b: slotB }),
       });
       const evaluateData = await evaluateResponse.json();
       if (!evaluateResponse.ok) throw new Error(evaluateData.error || 'Model evaluation could not complete.');
@@ -177,7 +245,7 @@ export default function Home() {
       const reportResponse = await fetch('/api/agent/report', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ test_case_id: testCase.id }),
+        body: JSON.stringify({ test_case_id: testCase.id, slot_a: slotA, slot_b: slotB }),
       });
       const reportData = await reportResponse.json();
       if (!reportResponse.ok) throw new Error(reportData.error || 'The agent report could not be saved.');
@@ -198,13 +266,17 @@ export default function Home() {
   }
 
   async function handleEvaluate(testCaseId: number) {
+    if (!selectedSlotsValid || !slotA.provider || !slotB.provider) {
+      setEvaluationErrors((current) => ({ ...current, [testCaseId]: 'Choose two available models from different providers first.' }));
+      return;
+    }
     setRunningTestCaseIds((current) => [...current, testCaseId]);
     setEvaluationErrors((current) => ({ ...current, [testCaseId]: '' }));
     try {
       const response = await fetch('/api/evaluate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ test_case_id: testCaseId }),
+        body: JSON.stringify({ test_case_id: testCaseId, slot_a: slotA, slot_b: slotB }),
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'Evaluation failed.');
@@ -260,8 +332,16 @@ export default function Home() {
     }
   }
 
-  const groqBenchmark = benchmark.find((row) => row.model === benchmarkModels[0].model);
-  const openRouterBenchmark = benchmark.find((row) => row.model === benchmarkModels[1].model);
+  const selectedGroqModel = slotA.provider === 'Groq' ? slotA.model : slotB.provider === 'Groq' ? slotB.model : null;
+  const selectedOpenRouterModel = slotA.provider === 'OpenRouter' ? slotA.model : slotB.provider === 'OpenRouter' ? slotB.model : null;
+  const groqBenchmarkModel = selectedGroqModel || benchmarkModels[0].model;
+  const openRouterBenchmarkModel = selectedOpenRouterModel || benchmarkModels[1].model;
+  const groqBenchmark = benchmark.find((row) => row.provider === 'Groq' && row.model === groqBenchmarkModel);
+  const openRouterBenchmark = benchmark.find((row) => row.provider === 'OpenRouter' && row.model === openRouterBenchmarkModel);
+  const displayedBenchmarkModels = [
+    { provider: 'Groq', model: groqBenchmarkModel },
+    { provider: 'OpenRouter', model: openRouterBenchmarkModel },
+  ];
   const groqAverageScore = groqBenchmark?.average_score == null ? null : Number(groqBenchmark.average_score);
   const openRouterAverageScore = openRouterBenchmark?.average_score == null ? null : Number(openRouterBenchmark.average_score);
   const groqAverageLatency = groqBenchmark?.average_latency_ms == null ? null : Number(groqBenchmark.average_latency_ms);
@@ -285,8 +365,8 @@ export default function Home() {
   const fallbackFeaturedCaseId = Object.keys(evaluations).map(Number).sort((a, b) => b - a)[0] ?? null;
   const selectedFeaturedCaseId = featuredTestCaseId ?? fallbackFeaturedCaseId;
   const featuredResults = selectedFeaturedCaseId === null ? [] : evaluations[selectedFeaturedCaseId] || [];
-  const featuredGroq = featuredResults.find((result) => result.provider === 'Groq');
-  const featuredOpenRouter = featuredResults.find((result) => result.provider === 'OpenRouter');
+  const featuredGroq = featuredResults.find((result) => result.provider === 'Groq' && result.model === groqBenchmarkModel);
+  const featuredOpenRouter = featuredResults.find((result) => result.provider === 'OpenRouter' && result.model === openRouterBenchmarkModel);
   const featuredSuccessful = featuredResults.filter((result) => result.success && result.score !== null);
   const featuredWinner = featuredSuccessful.length === 2 && featuredSuccessful[0].score !== featuredSuccessful[1].score
     ? featuredSuccessful.reduce((winner, result) => (result.score ?? -1) > (winner.score ?? -1) ? result : winner).provider
@@ -336,6 +416,7 @@ export default function Home() {
             <div className="ef-hero-showcase">
               {benchmarkModels.map((model) => {
                 const result = model.provider === 'Groq' ? featuredGroq : featuredOpenRouter;
+                const displayModel = model.provider === 'Groq' ? groqBenchmarkModel : openRouterBenchmarkModel;
                 const providerClass = model.provider === 'Groq' ? 'ef-provider-groq' : 'ef-provider-openrouter';
                 const cardClass = model.provider === 'Groq' ? 'ef-hero-card-groq' : 'ef-hero-card-openrouter';
                 const isWinner = featuredWinner === model.provider;
@@ -343,7 +424,7 @@ export default function Home() {
                   <article key={model.provider} className={`ef-glass-card ef-provider-card ef-hero-model-card ${providerClass} ${cardClass}`}>
                     <div className="ef-hero-card-head">
                       <div className={`ef-provider-icon ${providerClass}`} aria-hidden="true">{model.provider === 'Groq' ? 'ϟ' : '⬡'}</div>
-                      <div className="ef-hero-provider-name"><h2>{model.provider}</h2><p>{model.model}</p></div>
+                      <div className="ef-hero-provider-name"><h2>{model.provider}</h2><p>{displayModel}</p></div>
                       {isWinner && <span className="ef-winner-badge ef-hero-winner">★ Winner</span>}
                     </div>
                     <div className="ef-hero-card-body">
@@ -383,6 +464,57 @@ export default function Home() {
             </div>
           </section>
 
+          <section id="model-slots" className="relative z-10 mx-auto w-full max-w-6xl px-5 pt-5 sm:px-8" aria-labelledby="model-slots-heading">
+            <div className="ef-glass-card rounded-2xl border border-white/10 bg-white/[0.04] p-5 sm:p-6">
+              <div className="mb-4">
+                <h2 id="model-slots-heading" className="text-lg font-bold">Select two models</h2>
+                <p className="mt-1 text-xs text-white/45">Choose a different provider for each slot. Model options come from provider model lists and are cached for 24 hours.</p>
+              </div>
+              <div className="grid gap-4 md:grid-cols-2">
+                {([
+                  { key: 'A' as const, title: 'Slot A', value: slotA, otherProvider: slotB.provider },
+                  { key: 'B' as const, title: 'Slot B', value: slotB, otherProvider: slotA.provider },
+                ]).map((slot) => {
+                  const catalogEntry = providerCatalog.find((entry) => entry.provider === slot.value.provider);
+                  return (
+                    <div key={slot.key} className="min-w-0 rounded-xl border border-white/10 bg-black/20 p-4">
+                      <h3 className="mb-3 text-sm font-bold text-white/85">{slot.title}</h3>
+                      <label className="block text-xs font-semibold text-white/60" htmlFor={`provider-slot-${slot.key}`}>Provider</label>
+                      <select
+                        id={`provider-slot-${slot.key}`}
+                        value={slot.value.provider}
+                        onChange={(event) => updateSlotProvider(slot.key, event.target.value)}
+                        className="mt-2 w-full min-w-0 rounded-xl border border-white/10 bg-[#111115] px-3 py-3 text-sm text-white outline-none focus:border-violet-300/50"
+                      >
+                        <option value="">{catalogLoading ? 'Loading provider lists…' : 'Select provider'}</option>
+                        {selectableProviders.map((provider) => {
+                          const entry = providerCatalog.find((item) => item.provider === provider);
+                          const isUnavailable = !entry?.available || entry.models.length === 0;
+                          const label = catalogLoading ? `${provider} · checking…` : isUnavailable ? `${provider} · Unavailable` : `${provider} · ${entry.models.length} models`;
+                          return <option key={provider} value={provider} disabled={catalogLoading || isUnavailable || slot.otherProvider === provider}>{label}</option>;
+                        })}
+                      </select>
+                      <label className="mt-3 block text-xs font-semibold text-white/60" htmlFor={`model-slot-${slot.key}`}>Model</label>
+                      <select
+                        id={`model-slot-${slot.key}`}
+                        value={slot.value.model}
+                        onChange={(event) => updateSlotModel(slot.key, event.target.value)}
+                        disabled={!catalogEntry?.available || catalogLoading}
+                        className="mt-2 w-full min-w-0 rounded-xl border border-white/10 bg-[#111115] px-3 py-3 text-sm text-white outline-none focus:border-violet-300/50 disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        <option value="">{slot.value.provider ? 'Select model' : 'Select a provider first'}</option>
+                        {(catalogEntry?.models || []).map((model) => <option key={model.id} value={model.id}>{model.name} ({model.id})</option>)}
+                      </select>
+                      {slot.value.provider && !catalogEntry?.available && <p className="mt-2 break-words text-xs text-amber-200/75">{catalogEntry?.reason || 'Unavailable'}</p>}
+                    </div>
+                  );
+                })}
+              </div>
+              {slotSelectionError && <p role="alert" className="mt-3 text-xs text-amber-200">{slotSelectionError}</p>}
+              {!selectedSlotsValid && !slotSelectionError && <p className="mt-3 text-xs text-white/40">Select one available model in each slot from different providers to enable evaluation.</p>}
+            </div>
+          </section>
+
       <section id="agent-section" className="relative z-10 mx-auto max-w-6xl px-5 pb-16 sm:px-8" aria-labelledby="agent-heading">
         <div className="ef-glass-card rounded-3xl border border-violet-300/15 bg-gradient-to-br from-violet-500/[0.08] via-white/[0.035] to-cyan-400/[0.04] p-5 shadow-2xl shadow-violet-950/20 sm:p-7">
           <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
@@ -394,7 +526,7 @@ export default function Home() {
             <button
               type="button"
               onClick={handleRunAgent}
-              disabled={agentPhase === 'running'}
+              disabled={agentPhase === 'running' || !selectedSlotsValid}
               className="shrink-0 rounded-xl bg-gradient-to-r from-violet-500 to-fuchsia-500 px-6 py-3.5 text-sm font-bold shadow-lg shadow-violet-900/30 transition hover:scale-[1.02] disabled:cursor-wait disabled:opacity-50"
             >
               {agentPhase === 'running' ? 'Agent Running…' : 'Run Agent'}
@@ -547,17 +679,16 @@ export default function Home() {
                         return (
                           <>
                             <div className="ef-model-answer-grid grid gap-3">
-                              {benchmarkModels.map((model) => {
-                                const result = caseResults.find((candidate) => candidate.provider === model.provider);
-                                const providerClass = model.provider === 'Groq' ? 'ef-provider-groq' : 'ef-provider-openrouter';
-                                const isWinner = winner === `${model.provider} wins`;
+                              {caseResults.map((result) => {
+                                const providerClass = result.provider === 'Groq' ? 'ef-provider-groq' : 'ef-provider-openrouter';
+                                const isWinner = winner === `${result.provider} wins`;
                                 return (
-                                  <div key={model.model} className={`ef-glass-card ef-provider-card ${providerClass} ef-safe-wrap relative min-w-0 rounded-2xl border border-violet-300/15 bg-black/25 p-4`}>
+                                  <div key={`${result.provider}:${result.model}`} className={`ef-glass-card ef-provider-card ${providerClass} ef-safe-wrap relative min-w-0 rounded-2xl border border-violet-300/15 bg-black/25 p-4`}>
                                     {isWinner && <span className="ef-winner-badge absolute right-3 top-3 px-3 py-1 text-xs font-extrabold">🏆 Winner</span>}
                                     <div className="flex min-w-0 flex-wrap items-start justify-between gap-3 pr-1">
                                       <div>
-                                        <p className="text-sm font-bold text-white">{model.provider}</p>
-                                        <p className="mt-1 break-all text-[10px] leading-4 text-white/35">{model.model}</p>
+                                        <p className="text-sm font-bold text-white">{result.provider}</p>
+                                        <p className="mt-1 break-all text-[10px] leading-4 text-white/35">{result.model}</p>
                                       </div>
                                       {result?.score !== null && result?.score !== undefined && (
                                         <div className="ef-score-ring mx-auto mt-2" style={{ '--ef-score-angle': `${result.score * 3.6}deg`, '--ef-score-color': 'var(--ef-provider-color)' } as React.CSSProperties}>
@@ -620,8 +751,8 @@ export default function Home() {
                 </tr>
               </thead>
               <tbody>
-                {benchmarkModels.map((model) => {
-                  const row = benchmark.find((entry) => entry.model === model.model);
+                {displayedBenchmarkModels.map((model) => {
+                  const row = benchmark.find((entry) => entry.provider === model.provider && entry.model === model.model);
                   return (
                     <tr key={model.model} className="border-b border-white/[0.06] last:border-0">
                       <td className="px-5 py-4">

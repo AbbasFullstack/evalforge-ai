@@ -10,5 +10,5 @@ export default clerkMiddleware(
 );
 
 export const config = {
-  matcher: ['/', '/dashboard(.*)', '/api/test-cases(.*)', '/api/evaluate(.*)', '/api/agent(.*)'],
+  matcher: ['/', '/dashboard(.*)', '/api/test-cases(.*)', '/api/evaluate(.*)', '/api/model-catalog(.*)', '/api/agent(.*)'],
 };

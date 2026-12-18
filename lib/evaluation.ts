@@ -59,7 +59,7 @@ export type EvaluationAttempt = {
 };
 
 export async function evaluateWithModel(
-  modelConfig: (typeof evaluationModels)[number],
+  modelConfig: (typeof evaluationModels)[number] | import('./provider-catalog').EvaluationModelConfig,
   question: string,
   expectedAnswer: string,
 ): Promise<EvaluationAttempt> {
