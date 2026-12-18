@@ -69,6 +69,7 @@ export default function Home() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [evaluations, setEvaluations] = useState<Record<number, EvaluationResult[]>>({});
+  const [openReportId, setOpenReportId] = useState<number | null>(null);
   const [featuredTestCaseId, setFeaturedTestCaseId] = useState<number | null>(null);
   const [benchmark, setBenchmark] = useState<BenchmarkRow[]>([]);
   const [benchmarkError, setBenchmarkError] = useState('');
@@ -503,7 +504,7 @@ export default function Home() {
           ) : testCases.length === 0 ? (
             <p className="mt-6 rounded-2xl border border-white/10 bg-white/[0.04] p-5 text-sm text-white/50">Abhi koi test case saved nahi hai. Upar form se pehla save karo.</p>
           ) : (
-            <div className="mt-6 grid gap-4 md:grid-cols-2">
+            <div className="mt-6 grid gap-4">
               {testCases.map((item) => (
                 <article key={item.id} className="ef-glass-card rounded-2xl border border-white/10 bg-white/[0.04] p-5">
                   <div className="flex items-center justify-between gap-3">
@@ -512,7 +513,15 @@ export default function Home() {
                   </div>
                   <p className="mt-4 text-sm font-semibold leading-6">{item.question}</p>
                   <p className="mt-2 text-sm leading-6 text-white/55">{item.expected_answer}</p>
-                  <button
+                  {(evaluations[item.id]?.length ?? 0) > 0 && (
+                      <div className="mt-4 flex flex-wrap items-center gap-2">
+                        {(evaluations[item.id] || []).filter((r) => r.success && r.score != null).map((r) => (
+                          <span key={r.provider} className="rounded-full border border-white/15 bg-white/[0.05] px-3 py-1 text-xs font-bold text-white/85">{r.provider} {r.score}/100</span>
+                        ))}
+                        <button type="button" onClick={() => setOpenReportId(openReportId === item.id ? null : item.id)} className="rounded-full border border-violet-300/40 bg-violet-500/15 px-4 py-1.5 text-xs font-bold text-violet-100">{openReportId === item.id ? 'Hide Report' : 'View Report'}</button>
+                      </div>
+                    )}
+                    <button
                     type="button"
                     onClick={() => handleEvaluate(item.id)}
                     disabled={runningTestCaseIds.includes(item.id)}
@@ -525,7 +534,7 @@ export default function Home() {
                       {evaluationErrors[item.id]}
                     </p>
                   )}
-                  {(evaluations[item.id]?.length ?? 0) > 0 && (
+                  {(evaluations[item.id]?.length ?? 0) > 0 && openReportId === item.id && (
                     <div className="mt-5 border-t border-white/10 pt-5">
                       {(() => {
                         const caseResults = evaluations[item.id] || [];
@@ -537,7 +546,7 @@ export default function Home() {
                           : null;
                         return (
                           <>
-                            <div className="ef-model-answer-grid grid gap-3 md:grid-cols-2">
+                            <div className="ef-model-answer-grid grid gap-3">
                               {benchmarkModels.map((model) => {
                                 const result = caseResults.find((candidate) => candidate.provider === model.provider);
                                 const providerClass = model.provider === 'Groq' ? 'ef-provider-groq' : 'ef-provider-openrouter';
