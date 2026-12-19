@@ -77,6 +77,7 @@ export default function Home() {
   const [evaluations, setEvaluations] = useState<Record<number, EvaluationResult[]>>({});
   const [openReportId, setOpenReportId] = useState<number | null>(null);
   const [featuredTestCaseId, setFeaturedTestCaseId] = useState<number | null>(null);
+  const [featuredAnswerSlot, setFeaturedAnswerSlot] = useState<'A' | 'B'>('A');
   const [benchmark, setBenchmark] = useState<BenchmarkRow[]>([]);
   const [providerCatalog, setProviderCatalog] = useState<ProviderCatalogEntry[]>([]);
   const [catalogLoading, setCatalogLoading] = useState(true);
@@ -236,6 +237,7 @@ export default function Home() {
       const results = (evaluateData.results || []) as EvaluationResult[];
       setAgentModelResults(results);
       setFeaturedTestCaseId(testCase.id);
+      setFeaturedAnswerSlot('A');
       setEvaluations((current) => ({ ...current, [testCase.id]: results }));
       setBenchmark(evaluateData.benchmark || []);
 
@@ -281,6 +283,7 @@ export default function Home() {
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'Evaluation failed.');
       setFeaturedTestCaseId(testCaseId);
+      setFeaturedAnswerSlot('A');
       setEvaluations((current) => ({ ...current, [testCaseId]: data.results || [] }));
       setBenchmark(data.benchmark || []);
       setBenchmarkError('');
@@ -365,6 +368,7 @@ export default function Home() {
   const fallbackFeaturedCaseId = Object.keys(evaluations).map(Number).sort((a, b) => b - a)[0] ?? null;
   const selectedFeaturedCaseId = featuredTestCaseId ?? fallbackFeaturedCaseId;
   const featuredResults = selectedFeaturedCaseId === null ? [] : evaluations[selectedFeaturedCaseId] || [];
+  const featuredAnswerResult = featuredResults[featuredAnswerSlot === 'A' ? 0 : 1];
   const featuredGroq = featuredResults.find((result) => result.provider === 'Groq' && result.model === groqBenchmarkModel);
   const featuredOpenRouter = featuredResults.find((result) => result.provider === 'OpenRouter' && result.model === openRouterBenchmarkModel);
   const featuredSuccessful = featuredResults.filter((result) => result.success && result.score !== null);
@@ -462,6 +466,46 @@ export default function Home() {
               <span><i className="ef-legend-dot ef-legend-groq" />Groq</span>
               <span><i className="ef-legend-dot ef-legend-openrouter" />OpenRouter</span>
             </div>
+          </section>
+
+          <section className="ef-mobile-answer-panel ef-glass-card" aria-label="Answer excerpt">
+            <div className="ef-mobile-answer-heading">
+              <h2>Answer Excerpt</h2>
+              <div className="ef-mobile-answer-switch" role="group" aria-label="Choose model response">
+                {(['A', 'B'] as const).map((slot, index) => {
+                  const result = featuredResults[index];
+                  return (
+                    <button key={slot} type="button" aria-pressed={featuredAnswerSlot === slot} onClick={() => setFeaturedAnswerSlot(slot)}>
+                      <span>Slot {slot}</span><small>{result?.provider || 'No result'}</small>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+            {featuredAnswerResult?.success ? (
+              <div className="ef-mobile-answer-content">
+                <p className="ef-mobile-answer-model">{featuredAnswerResult.provider} · {featuredAnswerResult.model}</p>
+                <div className="ef-markdown-output">
+                  <ReactMarkdown
+                    remarkPlugins={[remarkGfm]}
+                    components={{
+                      table: ({ children, ...props }) => (
+                        <div className="ef-markdown-table-scroll">
+                          <table {...props}>{children}</table>
+                        </div>
+                      ),
+                    }}
+                  >
+                    {featuredAnswerResult.answer || ''}
+                  </ReactMarkdown>
+                </div>
+                <p className="ef-mobile-answer-latency">{featuredAnswerResult.latencyMs} ms latency</p>
+              </div>
+            ) : (
+              <p role="status" className="ef-mobile-answer-empty">
+                {featuredAnswerResult?.error || (featuredResults.length === 0 ? 'Run an evaluation to show saved answers.' : 'No successful saved answer for this slot.')}
+              </p>
+            )}
           </section>
 
           <section id="model-slots" className="relative z-10 mx-auto w-full max-w-6xl px-5 pt-5 sm:px-8" aria-labelledby="model-slots-heading">

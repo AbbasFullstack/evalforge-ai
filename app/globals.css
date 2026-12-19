@@ -596,3 +596,30 @@ button,a,select,textarea,input { -webkit-tap-highlight-color:transparent; }
   .ef-saved-case-actions > button { min-height: 39px; gap: 5px; padding: 6px 6px; font-size: 10px; }
   .ef-sidebar-nav a { font-size: 8px; }
 }
+
+.ef-mobile-answer-panel { display: none; }
+@media (max-width: 800px) {
+  .ef-dashboard-main { margin-left: 0; }
+  .ef-hero-card-body { grid-template-columns: minmax(0, 1fr); justify-items: center; }
+  .ef-hero-ring { margin-inline: auto; }
+  .ef-hero-answer { display: none; }
+  .ef-page-content > section.ef-mobile-answer-panel { display: block; width: calc(100% - 32px); min-width: 0; max-width: calc(100% - 32px); margin: 10px 16px 16px; padding: 14px; }
+  .ef-mobile-answer-heading { display: flex; min-width: 0; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; }
+  .ef-mobile-answer-heading h2 { margin: 0; color: #f5f2ff; font-size: 14px; font-weight: 800; letter-spacing: .02em; }
+  .ef-mobile-answer-switch { display: flex; min-width: 0; gap: 6px; }
+  .ef-mobile-answer-switch button { display: flex; min-width: 88px; min-height: 34px; align-items: center; justify-content: center; gap: 5px; padding: 5px 9px; border: 1px solid rgba(154, 158, 220, .28); border-radius: 9px; background: rgba(8, 13, 36, .72); color: #c4c9df; font-size: 10px; font-weight: 700; }
+  .ef-mobile-answer-switch button[aria-pressed="true"] { border-color: rgba(193, 151, 255, .72); background: linear-gradient(110deg, rgba(94, 59, 204, .7), rgba(56, 66, 158, .62)); color: #fff; box-shadow: 0 0 16px rgba(133, 88, 255, .18); }
+  .ef-mobile-answer-switch button small { color: #a7add0; font-size: 9px; font-weight: 600; }
+  .ef-mobile-answer-content { width: 100%; min-width: 0; max-height: 300px; margin-top: 12px; padding: 12px; overflow: auto; border: 1px solid rgba(143, 151, 225, .16); border-radius: 11px; background: rgba(6, 11, 29, .55); }
+  .ef-mobile-answer-model { margin: 0 0 9px; color: #aaa4d2; font-size: 10px; overflow-wrap: anywhere; }
+  .ef-mobile-answer-content .ef-markdown-output { min-width: 0; width: 100%; overflow-wrap: break-word; word-break: normal; }
+  .ef-mobile-answer-content .ef-markdown-output p { overflow-wrap: break-word; word-break: normal; }
+  .ef-mobile-answer-content .ef-markdown-table-scroll { max-width: 100%; overflow-x: auto; }
+  .ef-mobile-answer-latency { margin: 10px 0 0; padding-top: 8px; border-top: 1px solid rgba(255,255,255,.09); color: #aeb6d4; font-size: 10px; }
+  .ef-mobile-answer-empty { margin: 12px 0 0; color: #aeb6d4; font-size: 12px; line-height: 1.55; overflow-wrap: anywhere; }
+  .ef-benchmark-table-wrap table { width: 100% !important; min-width: 0 !important; table-layout: fixed; }
+  .ef-benchmark-table-wrap th,.ef-benchmark-table-wrap td { min-width: 0; padding: 9px 7px !important; font-size: 10px; line-height: 1.35; white-space: normal; overflow-wrap: anywhere; vertical-align: top; }
+  .ef-benchmark-table-wrap th:first-child,.ef-benchmark-table-wrap td:first-child { width: 42%; }
+  .ef-benchmark-table-wrap th:nth-child(2),.ef-benchmark-table-wrap td:nth-child(2) { width: 27%; }
+  .ef-benchmark-table-wrap th:nth-child(3),.ef-benchmark-table-wrap td:nth-child(3) { width: 31%; }
+}

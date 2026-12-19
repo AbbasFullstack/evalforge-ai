@@ -76,11 +76,20 @@ export async function GET() {
     const [benchmark, latestRows] = await Promise.all([
       getBenchmark(userId),
       sql`
-        SELECT DISTINCT ON (test_case_id, model)
-          test_case_id, model, answer, score, score_reason, latency_ms, error
-        FROM evaluation_results
-        WHERE user_id = ${userId}
-        ORDER BY test_case_id, model, created_at DESC, id DESC
+        WITH ranked_attempts AS (
+          SELECT
+            test_case_id, model, answer, score, score_reason, latency_ms, error,
+            ROW_NUMBER() OVER (
+              PARTITION BY test_case_id
+              ORDER BY created_at DESC, id DESC
+            ) AS attempt_rank
+          FROM evaluation_results
+          WHERE user_id = ${userId}
+        )
+        SELECT test_case_id, model, answer, score, score_reason, latency_ms, error
+        FROM ranked_attempts
+        WHERE attempt_rank <= 2
+        ORDER BY test_case_id, attempt_rank DESC
       `,
     ]);
 
