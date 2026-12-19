@@ -623,3 +623,15 @@ button,a,select,textarea,input { -webkit-tap-highlight-color:transparent; }
   .ef-benchmark-table-wrap th:nth-child(2),.ef-benchmark-table-wrap td:nth-child(2) { width: 27%; }
   .ef-benchmark-table-wrap th:nth-child(3),.ef-benchmark-table-wrap td:nth-child(3) { width: 31%; }
 }
+
+.ef-winner-reason { display: flex; min-width: 0; align-items: flex-start; gap: 10px; margin: 14px 0 0; padding: 11px 14px; border: 1px solid rgba(111, 224, 180, .24); border-radius: 12px; background: linear-gradient(110deg, rgba(17, 66, 61, .36), rgba(25, 37, 78, .58)); color: #dcebe9; box-shadow: inset 0 1px rgba(255,255,255,.04); }
+.ef-winner-reason p { min-width: 0; margin: 0; font-size: 12px; line-height: 1.55; overflow-wrap: anywhere; }
+.ef-winner-reason p strong { color: #d5c2ff; }
+.ef-winner-reason-tie { border-color: rgba(255, 211, 116, .45); background: linear-gradient(110deg, rgba(107, 76, 23, .34), rgba(58, 42, 89, .55)); }
+.ef-tie-flag { display: inline-flex; flex: 0 0 auto; align-items: center; justify-content: center; padding: 4px 8px; border: 1px solid rgba(255, 223, 148, .84); border-radius: 999px; background: linear-gradient(135deg, #fff0aa, #e6ad3d 54%, #fff1b5); color: #342000; font-size: 10px; font-weight: 900; letter-spacing: .08em; box-shadow: 0 0 16px rgba(255,190,70,.28); }
+.ef-winner-reason-pending { border-color: rgba(159, 157, 255, .18); background: rgba(15, 20, 46, .44); color: #aeb6d4; }
+@media (max-width: 480px) {
+  .ef-winner-reason { gap: 8px; margin-top: 10px; padding: 9px 10px; }
+  .ef-winner-reason p { font-size: 11px; }
+  .ef-tie-flag { padding: 4px 7px; font-size: 9px; }
+}

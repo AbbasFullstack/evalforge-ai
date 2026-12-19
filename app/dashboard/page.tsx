@@ -38,6 +38,39 @@ type AgentRun = {
 };
 type ModelSlot = { provider: ProviderName | ''; model: string };
 
+function getWinnerReason(results: EvaluationResult[]) {
+  const successful = results.filter((result) => result.success && result.score !== null);
+  if (successful.length !== 2) return null;
+
+  const [first, second] = successful;
+  if (first.score === second.score) {
+    const latencyDifference = Math.abs(first.latencyMs - second.latencyMs);
+    if (latencyDifference === 0) {
+      return {
+        isTie: true,
+        flag: `TIE — both models scored ${first.score}/100`,
+        reason: `Scores are tied at ${first.score}/100 and both responses had the same measured latency (${first.latencyMs} ms).`,
+      };
+    }
+    const faster = first.latencyMs < second.latencyMs ? first : second;
+    const slower = first.latencyMs < second.latencyMs ? second : first;
+    const speedRatio = faster.latencyMs > 0 ? ` (${(slower.latencyMs / faster.latencyMs).toFixed(1)}×)` : '';
+    return {
+      isTie: true,
+      flag: `TIE — ${first.score}/100 each · ${faster.provider} faster by ${(latencyDifference / 1000).toFixed(1)} s${speedRatio}`,
+      reason: `Scores are tied at ${first.score}/100. ${faster.provider} was faster by ${(latencyDifference / 1000).toFixed(1)} s${speedRatio}, measured ${faster.latencyMs} ms vs ${slower.latencyMs} ms.`,
+    };
+  }
+
+  const winner = first.score! > second.score! ? first : second;
+  const loser = winner === first ? second : first;
+  return {
+    isTie: false,
+    flag: `${winner.provider} wins`,
+    reason: `${winner.provider} won by ${Math.abs(winner.score! - loser.score!)} points (${winner.score}/100 vs ${loser.score}/100).`,
+  };
+}
+
 const selectableProviders: ProviderName[] = ['Groq', 'OpenRouter', 'OrcaRouter', 'Fast Router'];
 
 const benchmarkModels = [
@@ -371,9 +404,9 @@ export default function Home() {
   const featuredAnswerResult = featuredResults[featuredAnswerSlot === 'A' ? 0 : 1];
   const featuredGroq = featuredResults.find((result) => result.provider === 'Groq' && result.model === groqBenchmarkModel);
   const featuredOpenRouter = featuredResults.find((result) => result.provider === 'OpenRouter' && result.model === openRouterBenchmarkModel);
-  const featuredSuccessful = featuredResults.filter((result) => result.success && result.score !== null);
-  const featuredWinner = featuredSuccessful.length === 2 && featuredSuccessful[0].score !== featuredSuccessful[1].score
-    ? featuredSuccessful.reduce((winner, result) => (result.score ?? -1) > (winner.score ?? -1) ? result : winner).provider
+  const featuredComparison = getWinnerReason(featuredResults);
+  const featuredWinner = featuredComparison && !featuredComparison.isTie
+    ? featuredComparison.flag.replace(' wins', '')
     : null;
 
   return (
@@ -466,6 +499,14 @@ export default function Home() {
               <span><i className="ef-legend-dot ef-legend-groq" />Groq</span>
               <span><i className="ef-legend-dot ef-legend-openrouter" />OpenRouter</span>
             </div>
+            {featuredComparison ? (
+              <div className={`ef-winner-reason ${featuredComparison.isTie ? 'ef-winner-reason-tie' : ''}`} role="status">
+                {featuredComparison.isTie && <strong className="ef-tie-flag">TIE</strong>}
+                <p><strong>Winner Reason:</strong> {featuredComparison.reason}</p>
+              </div>
+            ) : (
+              <p className="ef-winner-reason ef-winner-reason-pending" role="status"><strong>Winner Reason:</strong> Available when both models return a scored result.</p>
+            )}
           </section>
 
           <section className="ef-mobile-answer-panel ef-glass-card" aria-label="Answer excerpt">
@@ -712,11 +753,8 @@ export default function Home() {
                       {(() => {
                         const caseResults = evaluations[item.id] || [];
                         const successful = caseResults.filter((result) => result.success && result.score !== null);
-                        const winner = successful.length === 2
-                          ? successful[0].score === successful[1].score
-                            ? 'Tie — equal scores'
-                            : `${successful[0].score! > successful[1].score! ? successful[0].provider : successful[1].provider} wins`
-                          : null;
+                        const comparison = getWinnerReason(caseResults);
+                        const winner = comparison && !comparison.isTie ? comparison.flag : null;
                         return (
                           <>
                             <div className="ef-saved-expected-answer"><p className="ef-saved-report-label">Expected Answer</p><p>{item.expected_answer}</p></div>
@@ -766,7 +804,14 @@ export default function Home() {
                                 );
                               })}
                             </div>
-                            {winner && <p className="mt-4 rounded-xl border border-emerald-300/20 bg-emerald-300/5 px-4 py-3 text-sm font-semibold text-emerald-200">Winner: {winner}</p>}
+                            {comparison ? (
+                              <div className={`ef-winner-reason ${comparison.isTie ? 'ef-winner-reason-tie' : ''}`} role="status">
+                                {comparison.isTie && <strong className="ef-tie-flag">TIE</strong>}
+                                <p><strong>Winner Reason:</strong> {comparison.reason}</p>
+                              </div>
+                            ) : (
+                              <p className="ef-winner-reason ef-winner-reason-pending" role="status"><strong>Winner Reason:</strong> Available when both models return a scored result.</p>
+                            )}
                             <p className="mt-3 text-xs leading-5 text-white/40">Scoring is deterministic: expected-answer keyword overlap (85%) plus an answer-length check (15%). It is not an AI-generated judge score.</p>
                           </>
                         );
