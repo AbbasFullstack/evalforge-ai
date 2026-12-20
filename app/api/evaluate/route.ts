@@ -18,11 +18,13 @@ type EvaluationResultRow = {
   created_at: string;
 };
 
-function formatAttempt(row: Pick<EvaluationResultRow, 'run_id' | 'test_case_id' | 'model' | 'answer' | 'score' | 'score_reason' | 'latency_ms' | 'error'>) {
+function formatAttempt(row: Pick<EvaluationResultRow, 'id' | 'run_id' | 'test_case_id' | 'model' | 'answer' | 'score' | 'score_reason' | 'latency_ms' | 'error' | 'created_at'>) {
   const parsed = parseStoredModelKey(row.model);
   return {
     runId: row.run_id,
+    id: row.id,
     testCaseId: row.test_case_id,
+    createdAt: row.created_at,
     provider: parsed.provider,
     model: parsed.model,
     success: row.score !== null && row.error === null,

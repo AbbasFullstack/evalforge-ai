@@ -7,9 +7,11 @@ import Image from 'next/image';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import type { ProviderCatalogEntry, ProviderName } from '../../lib/provider-catalog';
+import { calculateUseCaseRecommendation, useCaseModes } from '../../lib/use-case-recommendation.mjs';
 
 type TestCase = { id: number; question: string; expected_answer: string; category: string; created_at: string };
 type EvaluationResult = {
+  id?: number;
   testCaseId: number;
   provider: string;
   model: string;
@@ -19,6 +21,8 @@ type EvaluationResult = {
   scoreReason: string | null;
   latencyMs: number;
   error: string | null;
+  runId?: string | null;
+  createdAt?: string;
 };
 type BenchmarkRow = {
   model: string;
@@ -117,6 +121,8 @@ export default function Home() {
   const [slotA, setSlotA] = useState<ModelSlot>({ provider: '', model: '' });
   const [slotB, setSlotB] = useState<ModelSlot>({ provider: '', model: '' });
   const [slotSelectionError, setSlotSelectionError] = useState('');
+  const [slotsRestored, setSlotsRestored] = useState(false);
+  const [useCaseModeId, setUseCaseModeId] = useState('balanced');
   const [benchmarkError, setBenchmarkError] = useState('');
   const [runningTestCaseIds, setRunningTestCaseIds] = useState<number[]>([]);
   const [evaluationErrors, setEvaluationErrors] = useState<Record<number, string>>({});
@@ -159,7 +165,13 @@ export default function Home() {
           grouped[result.testCaseId] = [...(grouped[result.testCaseId] || []), result];
         }
         setEvaluations(grouped);
-        const mostRecentCaseId = Object.keys(grouped).map(Number).sort((a, b) => b - a)[0] ?? null;
+        const newestResult = (data.latestResults || []).reduce((latest: EvaluationResult | null, result: EvaluationResult) => {
+          if (!latest) return result;
+          const resultTime = new Date(result.createdAt || 0).getTime();
+          const latestTime = new Date(latest.createdAt || 0).getTime();
+          return resultTime > latestTime || (resultTime === latestTime && (result.id || 0) > (latest.id || 0)) ? result : latest;
+        }, null);
+        const mostRecentCaseId = newestResult?.testCaseId ?? null;
         setFeaturedTestCaseId((current) => current ?? mostRecentCaseId);
       })
       .catch(() => {
@@ -201,6 +213,41 @@ export default function Home() {
       .finally(() => { if (active) setCatalogLoading(false); });
     return () => { active = false; };
   }, []);
+
+  useEffect(() => {
+    if (catalogLoading) return;
+    try {
+      const saved = localStorage.getItem('evalforge-model-slots-v1');
+      if (saved) {
+        const parsed = JSON.parse(saved) as { slotA?: ModelSlot; slotB?: ModelSlot };
+        const restoreValidSlot = (value: ModelSlot | undefined): ModelSlot => {
+          if (!value || !selectableProviders.includes(value.provider as ProviderName) || typeof value.model !== 'string') return { provider: '', model: '' };
+          const entry = providerCatalog.find((provider) => provider.provider === value.provider);
+          return entry?.available && entry.models.some((model) => model.id === value.model)
+            ? { provider: value.provider, model: value.model }
+            : { provider: '', model: '' };
+        };
+        const restoredA = restoreValidSlot(parsed.slotA);
+        let restoredB = restoreValidSlot(parsed.slotB);
+        if (restoredA.provider && restoredA.provider === restoredB.provider) restoredB = { provider: '', model: '' };
+        setSlotA(restoredA);
+        setSlotB(restoredB);
+      }
+    } catch {
+      localStorage.removeItem('evalforge-model-slots-v1');
+    } finally {
+      setSlotsRestored(true);
+    }
+  }, [catalogLoading, providerCatalog]);
+
+  useEffect(() => {
+    if (!slotsRestored) return;
+    try {
+      localStorage.setItem('evalforge-model-slots-v1', JSON.stringify({ slotA, slotB }));
+    } catch {
+      // Storage can be unavailable in private browsing; selectors remain usable in memory.
+    }
+  }, [slotA, slotB, slotsRestored]);
 
   function updateSlotProvider(slot: 'A' | 'B', value: string) {
     if (value === '') {
@@ -402,8 +449,14 @@ export default function Home() {
   const selectedFeaturedCaseId = featuredTestCaseId ?? fallbackFeaturedCaseId;
   const featuredResults = selectedFeaturedCaseId === null ? [] : evaluations[selectedFeaturedCaseId] || [];
   const featuredAnswerResult = featuredResults[featuredAnswerSlot === 'A' ? 0 : 1];
-  const featuredGroq = featuredResults.find((result) => result.provider === 'Groq' && result.model === groqBenchmarkModel);
-  const featuredOpenRouter = featuredResults.find((result) => result.provider === 'OpenRouter' && result.model === openRouterBenchmarkModel);
+  const activeUseCaseMode = useCaseModes.find((mode) => mode.id === useCaseModeId) || useCaseModes[0];
+  const useCaseRecommendation = calculateUseCaseRecommendation(
+    activeUseCaseMode,
+    slotA.provider && slotA.model && slotB.provider && slotB.model
+      ? [{ provider: slotA.provider, model: slotA.model }, { provider: slotB.provider, model: slotB.model }]
+      : [],
+    benchmark,
+  );
   const featuredComparison = getWinnerReason(featuredResults);
   const featuredWinner = featuredComparison && !featuredComparison.isTie
     ? featuredComparison.flag.replace(' wins', '')
@@ -451,17 +504,15 @@ export default function Home() {
               <p className="ef-hero-subtitle">Benchmark performance. Uncover insights. Choose the best model for your use case.</p>
             </div>
             <div className="ef-hero-showcase">
-              {benchmarkModels.map((model) => {
-                const result = model.provider === 'Groq' ? featuredGroq : featuredOpenRouter;
-                const displayModel = model.provider === 'Groq' ? groqBenchmarkModel : openRouterBenchmarkModel;
-                const providerClass = model.provider === 'Groq' ? 'ef-provider-groq' : 'ef-provider-openrouter';
-                const cardClass = model.provider === 'Groq' ? 'ef-hero-card-groq' : 'ef-hero-card-openrouter';
-                const isWinner = featuredWinner === model.provider;
+              {featuredResults.map((result) => {
+                const providerClass = result.provider === 'Groq' ? 'ef-provider-groq' : 'ef-provider-openrouter';
+                const cardClass = result.provider === 'Groq' ? 'ef-hero-card-groq' : 'ef-hero-card-openrouter';
+                const isWinner = featuredWinner === result.provider;
                 return (
-                  <article key={model.provider} className={`ef-glass-card ef-provider-card ef-hero-model-card ${providerClass} ${cardClass}`}>
+                  <article key={`${result.runId || 'legacy'}:${result.provider}:${result.model}`} className={`ef-glass-card ef-provider-card ef-hero-model-card ${providerClass} ${cardClass}`}>
                     <div className="ef-hero-card-head">
-                      <div className={`ef-provider-icon ${providerClass}`} aria-hidden="true">{model.provider === 'Groq' ? 'ϟ' : '⬡'}</div>
-                      <div className="ef-hero-provider-name"><h2>{model.provider}</h2><p>{displayModel}</p></div>
+                      <div className={`ef-provider-icon ${providerClass}`} aria-hidden="true">{result.provider === 'Groq' ? 'ϟ' : '⬡'}</div>
+                      <div className="ef-hero-provider-name"><h2>{result.provider}</h2><p>{result.model}</p></div>
                       {isWinner && <span className="ef-winner-badge ef-hero-winner">★ Winner</span>}
                     </div>
                     <div className="ef-hero-card-body">
@@ -486,6 +537,7 @@ export default function Home() {
                   </article>
                 );
               })}
+              {featuredResults.length === 0 && <p className="ef-winner-reason ef-winner-reason-pending">No complete saved run pair yet. Run an evaluation to populate the comparison.</p>}
               <div className="ef-crystal-stage" aria-hidden="true">
                 <div className="ef-crystal-aura" />
                 <div className="ef-crystal-orbit ef-crystal-orbit-one" />
@@ -496,8 +548,7 @@ export default function Home() {
               </div>
             </div>
             <div className="ef-provider-legend" aria-label="Compared providers">
-              <span><i className="ef-legend-dot ef-legend-groq" />Groq</span>
-              <span><i className="ef-legend-dot ef-legend-openrouter" />OpenRouter</span>
+              {featuredResults.map((result) => <span key={result.provider}><i className={`ef-legend-dot ${result.provider === 'Groq' ? 'ef-legend-groq' : 'ef-legend-openrouter'}`} />{result.provider}</span>)}
             </div>
             {featuredComparison ? (
               <div className={`ef-winner-reason ${featuredComparison.isTie ? 'ef-winner-reason-tie' : ''}`} role="status">
@@ -597,6 +648,56 @@ export default function Home() {
               </div>
               {slotSelectionError && <p role="alert" className="mt-3 text-xs text-amber-200">{slotSelectionError}</p>}
               {!selectedSlotsValid && !slotSelectionError && <p className="mt-3 text-xs text-white/40">Select one available model in each slot from different providers to enable evaluation.</p>}
+            </div>
+          </section>
+
+          <section id="use-case-mode" className="relative z-10 mx-auto w-full max-w-6xl px-5 pt-5 sm:px-8" aria-labelledby="use-case-heading">
+            <div className="ef-glass-card rounded-2xl border border-violet-300/15 bg-gradient-to-br from-violet-500/[0.07] via-white/[0.035] to-cyan-400/[0.035] p-5 sm:p-6">
+              <div>
+                <p className="text-xs font-bold uppercase tracking-[0.18em] text-violet-300">Decision lens</p>
+                <h2 id="use-case-heading" className="mt-2 text-xl font-bold">Use-Case Mode</h2>
+                <p className="mt-1 text-sm text-white/50">Choose what matters most for your work.</p>
+              </div>
+              <div className="mt-5 flex flex-wrap gap-2" role="group" aria-label="Choose a use-case mode">
+                {useCaseModes.map((mode) => (
+                  <button
+                    key={mode.id}
+                    type="button"
+                    aria-pressed={useCaseModeId === mode.id}
+                    onClick={() => setUseCaseModeId(mode.id)}
+                    className={`max-w-full rounded-full border px-4 py-2.5 text-left text-sm transition ${useCaseModeId === mode.id ? 'border-violet-300/40 bg-violet-400/15 text-white shadow-lg shadow-violet-950/20' : 'border-white/10 bg-black/20 text-white/65 hover:border-white/20 hover:text-white'}`}
+                  >
+                    <span className="block font-semibold">{mode.name}</span>
+                    <span className="mt-0.5 block text-xs text-white/45">{mode.label}</span>
+                  </button>
+                ))}
+              </div>
+              <div className="mt-5 rounded-2xl border border-cyan-300/15 bg-black/20 p-4 sm:p-5" aria-live="polite">
+                {!useCaseRecommendation ? (
+                  <p className="text-sm leading-6 text-white/55">Select two models and run at least one evaluation to get a use-case recommendation.</p>
+                ) : (
+                  <>
+                    <p className="text-xs font-bold uppercase tracking-[0.16em] text-cyan-200">Best for {activeUseCaseMode.name}: {useCaseRecommendation.isTie ? 'Tie for this use case' : `${useCaseRecommendation.winner?.provider} · ${useCaseRecommendation.winner?.model}`}</p>
+                    <div className="mt-4 grid min-w-0 gap-3 sm:grid-cols-2">
+                      {useCaseRecommendation.models.map((model) => (
+                        <article key={`${model.provider}:${model.model}`} className="min-w-0 rounded-xl border border-white/10 bg-white/[0.035] p-4">
+                          <p className="break-words text-xs font-semibold text-white/55">{model.provider} · {model.model}</p>
+                          <p className="mt-2 text-2xl font-black tracking-tight text-white">{model.weightedScore.toFixed(1)}<span className="ml-1 text-xs font-medium text-white/40">weighted</span></p>
+                          <p className="mt-2 text-xs leading-5 text-white/55">Average score {model.averageScore.toFixed(1)}/100 · average latency {model.averageLatency.toLocaleString()} ms · {model.successfulRuns} successful run{model.successfulRuns === 1 ? '' : 's'}</p>
+                        </article>
+                      ))}
+                    </div>
+                    <p className="mt-4 text-sm leading-6 text-white/65">
+                      {useCaseRecommendation.isTie
+                        ? `Tie for this use case: the weighted scores differ by less than 1.0 point. ${useCaseRecommendation.models[0].provider} averaged ${useCaseRecommendation.models[0].averageScore.toFixed(1)}/100 at ${useCaseRecommendation.models[0].averageLatency.toLocaleString()} ms over ${useCaseRecommendation.models[0].successfulRuns} successful runs; ${useCaseRecommendation.models[1].provider} averaged ${useCaseRecommendation.models[1].averageScore.toFixed(1)}/100 at ${useCaseRecommendation.models[1].averageLatency.toLocaleString()} ms over ${useCaseRecommendation.models[1].successfulRuns} successful runs.`
+                        : `${useCaseRecommendation.winner?.provider} is recommended because its weighted score is higher. ${useCaseRecommendation.models[0].provider} averaged ${useCaseRecommendation.models[0].averageScore.toFixed(1)}/100 at ${useCaseRecommendation.models[0].averageLatency.toLocaleString()} ms over ${useCaseRecommendation.models[0].successfulRuns} successful runs; ${useCaseRecommendation.models[1].provider} averaged ${useCaseRecommendation.models[1].averageScore.toFixed(1)}/100 at ${useCaseRecommendation.models[1].averageLatency.toLocaleString()} ms over ${useCaseRecommendation.models[1].successfulRuns} successful runs.`}
+                    </p>
+                    <p className="mt-3 border-t border-white/10 pt-3 text-xs leading-5 text-white/40">
+                      Weighted score = ({Math.round(activeUseCaseMode.scoreWeight * 100)}% × average score) + ({Math.round(activeUseCaseMode.speedWeight * 100)}% × speed score); speed score = fastest average latency ÷ this model’s average latency × 100.
+                    </p>
+                  </>
+                )}
+              </div>
             </div>
           </section>
 
