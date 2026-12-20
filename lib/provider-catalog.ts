@@ -1,8 +1,10 @@
+import { fetchWithCredentialFallback } from './provider-credentials.mjs';
+import { normalizeProviderModels } from './provider-model-filter.mjs';
+
 export const allowedProviders = ['Groq', 'OpenRouter', 'OrcaRouter', 'Fast Router'] as const;
 export type ProviderName = (typeof allowedProviders)[number];
-export type DiscoverableProvider = Extract<ProviderName, 'Groq' | 'OpenRouter'>;
-
-export type ProviderModel = { id: string; name: string };
+export type DiscoverableProvider = ProviderName;
+export type ProviderModel = { id: string; name: string; isFree: boolean };
 export type ProviderCatalogEntry = {
   provider: ProviderName;
   available: boolean;
@@ -14,19 +16,26 @@ export type EvaluationModelConfig = {
   provider: DiscoverableProvider;
   model: string;
   endpoint: string;
-  keyName: 'GROQ_API_KEY' | 'OPENROUTER_API_KEY';
+  keyName: string;
+  fallbackKeyName?: string;
   maxTokensField: 'max_completion_tokens' | 'max_tokens';
 };
 
+type ProviderConfig = Omit<EvaluationModelConfig, 'model'> & {
+  modelsEndpoint: string;
+  keyNames: [string, string?];
+  discoveryUsesBearer: boolean;
+};
+
 const modelListCacheSeconds = 60 * 60 * 24;
-// Groq's /models list also includes models intended for audio, speech, or moderation endpoints.
-const groqNonChatModelId = /(whisper|distil-whisper|orpheus|prompt[-_]?guard|guard[-_]?\d|safety|safeguard|moderation|playai[-_]?tts|\btts\b|speech|transcription|audio)/i;
-const configurations: Record<DiscoverableProvider, Omit<EvaluationModelConfig, 'model'> & { modelsEndpoint: string }> = {
+const configurations: Record<DiscoverableProvider, ProviderConfig> = {
   Groq: {
     provider: 'Groq',
     endpoint: 'https://api.groq.com/openai/v1/chat/completions',
     modelsEndpoint: 'https://api.groq.com/openai/v1/models',
     keyName: 'GROQ_API_KEY',
+    keyNames: ['GROQ_API_KEY'],
+    discoveryUsesBearer: true,
     maxTokensField: 'max_completion_tokens',
   },
   OpenRouter: {
@@ -34,6 +43,28 @@ const configurations: Record<DiscoverableProvider, Omit<EvaluationModelConfig, '
     endpoint: 'https://openrouter.ai/api/v1/chat/completions',
     modelsEndpoint: 'https://openrouter.ai/api/v1/models',
     keyName: 'OPENROUTER_API_KEY',
+    keyNames: ['OPENROUTER_API_KEY'],
+    discoveryUsesBearer: false,
+    maxTokensField: 'max_tokens',
+  },
+  OrcaRouter: {
+    provider: 'OrcaRouter',
+    endpoint: 'https://api.orcarouter.ai/v1/chat/completions',
+    modelsEndpoint: 'https://api.orcarouter.ai/v1/models',
+    keyName: 'ORCAROUTER_API_KEY',
+    fallbackKeyName: 'ORCAROUTER_API_KEY_2',
+    keyNames: ['ORCAROUTER_API_KEY', 'ORCAROUTER_API_KEY_2'],
+    discoveryUsesBearer: true,
+    maxTokensField: 'max_tokens',
+  },
+  'Fast Router': {
+    provider: 'Fast Router',
+    endpoint: 'https://api.fastrouter.ai/api/v1/chat/completions',
+    modelsEndpoint: 'https://api.fastrouter.ai/api/v1/models',
+    keyName: 'FASTROUTER_API_KEY',
+    fallbackKeyName: 'FASTROUTER_API_KEY_2',
+    keyNames: ['FASTROUTER_API_KEY', 'FASTROUTER_API_KEY_2'],
+    discoveryUsesBearer: true,
     maxTokensField: 'max_tokens',
   },
 };
@@ -42,58 +73,76 @@ function unavailable(provider: ProviderName, reason: string): ProviderCatalogEnt
   return { provider, available: false, reason, models: [] };
 }
 
+function configuredKeys(config: ProviderConfig): Array<string | undefined> {
+  return config.keyNames.filter((name): name is string => Boolean(name)).map((name) => process.env[name]);
+}
+
+function discoveryFailureReason(provider: ProviderName, statuses: number[], usedFallback: boolean): string {
+  const status = statuses[statuses.length - 1];
+  if (usedFallback) {
+    const [primaryStatus, fallbackStatus] = statuses;
+    if ([401, 403].includes(primaryStatus) && [401, 403].includes(fallbackStatus)) {
+      return `${provider} rejected both configured API keys (HTTP ${primaryStatus}, then HTTP ${fallbackStatus}). Check the keys in the server environment.`;
+    }
+    if (primaryStatus === 429 && fallbackStatus === 429) {
+      return `${provider} rate-limited both configured API keys (HTTP 429). Try again after the provider limit resets.`;
+    }
+    if ([401, 403].includes(primaryStatus) && fallbackStatus === 429) {
+      return `${provider} rejected the primary API key and rate-limited the fallback key. Check the primary key or retry after the limit resets.`;
+    }
+    if (primaryStatus === 429 && [401, 403].includes(fallbackStatus)) {
+      return `${provider} rate-limited the primary API key and rejected the fallback key. Check the fallback key or retry after the limit resets.`;
+    }
+    if ([401, 403].includes(fallbackStatus)) {
+      return `${provider} rejected the fallback API key (HTTP ${fallbackStatus}); the primary request returned HTTP ${primaryStatus}. Check the configured keys.`;
+    }
+    if (fallbackStatus === 429) {
+      return `${provider} rate-limited the fallback API key (HTTP 429); the primary request returned HTTP ${primaryStatus}. Try again after the limit resets.`;
+    }
+    return `${provider} model discovery failed: primary key request HTTP ${primaryStatus}; fallback key request HTTP ${fallbackStatus}.`;
+  }
+  if (status === 401 || status === 403) {
+    return `${provider} rejected the configured API key (HTTP ${status}). Check the key in the server environment.`;
+  }
+  if (status === 429) return `${provider} rate-limited model discovery (HTTP 429). Try again shortly.`;
+  return `The ${provider} model list request failed (HTTP ${status}).`;
+}
+
 async function fetchProviderModels(provider: DiscoverableProvider): Promise<ProviderCatalogEntry> {
   const config = configurations[provider];
-  const apiKey = process.env[config.keyName];
-  if (!apiKey) {
-    return unavailable(provider, `${config.keyName} is not configured on the server.`);
+  const credentials = configuredKeys(config);
+  if (!credentials.some(Boolean)) {
+    return unavailable(provider, `No API key is configured. Add ${config.keyNames.join(' or ')} to the server environment.`);
   }
 
   try {
-    const response = await fetch(config.modelsEndpoint, {
-      headers: provider === 'Groq' ? { Authorization: `Bearer ${apiKey}` } : undefined,
+    const result = await fetchWithCredentialFallback(credentials, (apiKey) => fetch(config.modelsEndpoint, {
+      headers: config.discoveryUsesBearer ? { Authorization: `Bearer ${apiKey}` } : undefined,
       next: { revalidate: modelListCacheSeconds },
       signal: AbortSignal.timeout(15_000),
-    });
-    if (!response.ok) {
-      return unavailable(provider, `The ${provider} model list request failed (HTTP ${response.status}).`);
+    }));
+    const response = result.response;
+    if (!response) {
+      return unavailable(provider, `No API key is configured. Add ${config.keyNames.join(' or ')} to the server environment.`);
     }
+    if (!response.ok) return unavailable(provider, discoveryFailureReason(provider, result.statuses, result.usedFallback));
 
-    const payload = await response.json() as { data?: Array<{ id?: unknown; name?: unknown }> };
-    const models = (Array.isArray(payload.data) ? payload.data : [])
-      .filter((item): item is { id: string; name?: unknown } => typeof item?.id === 'string')
-      .filter((item) => provider !== 'Groq' || !groqNonChatModelId.test(item.id))
-      .filter((item) => provider !== 'OpenRouter' || item.id.endsWith(':free'))
-      .map((item) => ({ id: item.id, name: typeof item.name === 'string' && item.name.trim() ? item.name : item.id }))
-      .sort((a, b) => a.id.localeCompare(b.id));
-
+    const payload = await response.json() as { data?: Array<import('./provider-model-filter.mjs').ListedProviderModel> };
+    const models = normalizeProviderModels(Array.isArray(payload.data) ? payload.data : []);
     if (models.length === 0) {
-      return unavailable(provider, provider === 'OpenRouter'
-        ? 'No :free models were returned by OpenRouter.'
-        : 'No models were returned by Groq.');
+      return unavailable(provider, `No chat-compatible models were returned by ${provider}.`);
     }
     return { provider, available: true, reason: null, models };
   } catch {
-    return unavailable(provider, `Could not retrieve the ${provider} model list.`);
+    return unavailable(provider, `Could not retrieve the ${provider} model list. Check the server connection and try again.`);
   }
 }
 
 export async function getProviderCatalog(): Promise<ProviderCatalogEntry[]> {
-  const [groq, openRouter] = await Promise.all([
-    fetchProviderModels('Groq'),
-    fetchProviderModels('OpenRouter'),
-  ]);
-  const noIntegrationReason = 'Unavailable: no existing /models integration or provider key name is configured.';
-  return [
-    groq,
-    openRouter,
-    unavailable('OrcaRouter', noIntegrationReason),
-    unavailable('Fast Router', noIntegrationReason),
-  ];
+  return Promise.all(allowedProviders.map((provider) => fetchProviderModels(provider)));
 }
 
 export async function getSelectedModelConfig(provider: ProviderName, model: string): Promise<EvaluationModelConfig | null> {
-  if (provider !== 'Groq' && provider !== 'OpenRouter') return null;
   const catalog = await fetchProviderModels(provider);
   if (!catalog.available || !catalog.models.some((entry) => entry.id === model)) return null;
   const config = configurations[provider];
@@ -102,6 +151,7 @@ export async function getSelectedModelConfig(provider: ProviderName, model: stri
     model,
     endpoint: config.endpoint,
     keyName: config.keyName,
+    fallbackKeyName: config.fallbackKeyName,
     maxTokensField: config.maxTokensField,
   };
 }

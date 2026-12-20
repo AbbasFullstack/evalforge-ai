@@ -77,10 +77,23 @@ function getWinnerReason(results: EvaluationResult[]) {
 
 const selectableProviders: ProviderName[] = ['Groq', 'OpenRouter', 'OrcaRouter', 'Fast Router'];
 
-const benchmarkModels = [
-  { provider: 'Groq', model: 'openai/gpt-oss-120b' },
-  { provider: 'OpenRouter', model: 'nvidia/nemotron-3-super-120b-a12b' },
-];
+const providerThemes: Record<ProviderName, { className: string; legendClass: string; savedClass: string; icon: string; color: string; glow: string }> = {
+  Groq: { className: 'ef-provider-groq', legendClass: 'ef-legend-groq', savedClass: 'ef-saved-score-groq', icon: 'G', color: 'linear-gradient(90deg,#f56c32,#ffb15a)', glow: 'rgba(255,122,49,.32)' },
+  OpenRouter: { className: 'ef-provider-openrouter', legendClass: 'ef-legend-openrouter', savedClass: 'ef-saved-score-openrouter', icon: '⬡', color: 'linear-gradient(90deg,#546eff,#a179ff)', glow: 'rgba(102,112,255,.34)' },
+  OrcaRouter: { className: 'ef-provider-orcarouter', legendClass: 'ef-legend-orcarouter', savedClass: 'ef-saved-score-orcarouter', icon: 'O', color: 'linear-gradient(90deg,#168eaf,#55e3f5)', glow: 'rgba(57,209,240,.30)' },
+  'Fast Router': { className: 'ef-provider-fast-router', legendClass: 'ef-legend-fast-router', savedClass: 'ef-saved-score-fast-router', icon: 'F', color: 'linear-gradient(90deg,#38865b,#88ee9d)', glow: 'rgba(95,226,132,.28)' },
+};
+
+function providerTheme(provider: string) {
+  return providerThemes[provider as ProviderName] || {
+    className: 'ef-provider-default',
+    legendClass: 'ef-legend-default',
+    savedClass: 'ef-saved-score-default',
+    icon: provider.slice(0, 1).toUpperCase() || '?',
+    color: 'linear-gradient(90deg,#64748b,#cbd5e1)',
+    glow: 'rgba(148,163,184,.24)',
+  };
+}
 
 const workflow = [
   {
@@ -415,34 +428,30 @@ export default function Home() {
     }
   }
 
-  const selectedGroqModel = slotA.provider === 'Groq' ? slotA.model : slotB.provider === 'Groq' ? slotB.model : null;
-  const selectedOpenRouterModel = slotA.provider === 'OpenRouter' ? slotA.model : slotB.provider === 'OpenRouter' ? slotB.model : null;
-  const groqBenchmarkModel = selectedGroqModel || benchmarkModels[0].model;
-  const openRouterBenchmarkModel = selectedOpenRouterModel || benchmarkModels[1].model;
-  const groqBenchmark = benchmark.find((row) => row.provider === 'Groq' && row.model === groqBenchmarkModel);
-  const openRouterBenchmark = benchmark.find((row) => row.provider === 'OpenRouter' && row.model === openRouterBenchmarkModel);
-  const displayedBenchmarkModels = [
-    { provider: 'Groq', model: groqBenchmarkModel },
-    { provider: 'OpenRouter', model: openRouterBenchmarkModel },
-  ];
-  const groqAverageScore = groqBenchmark?.average_score == null ? null : Number(groqBenchmark.average_score);
-  const openRouterAverageScore = openRouterBenchmark?.average_score == null ? null : Number(openRouterBenchmark.average_score);
-  const groqAverageLatency = groqBenchmark?.average_latency_ms == null ? null : Number(groqBenchmark.average_latency_ms);
-  const openRouterAverageLatency = openRouterBenchmark?.average_latency_ms == null ? null : Number(openRouterBenchmark.average_latency_ms);
-  let benchmarkInsight = 'Run evaluations for both models to create a data-based comparison insight.';
-  if (groqAverageScore !== null && openRouterAverageScore !== null) {
-    const scoreDifference = Math.abs(openRouterAverageScore - groqAverageScore);
-    const scoreLeader = openRouterAverageScore === groqAverageScore
-      ? 'Both models have the same average score.'
-      : `${openRouterAverageScore > groqAverageScore ? 'OpenRouter' : 'Groq'} averages ${scoreDifference.toFixed(1)} points higher.`;
-    if (groqAverageLatency !== null && openRouterAverageLatency !== null && groqAverageLatency > 0 && openRouterAverageLatency > 0 && groqAverageLatency !== openRouterAverageLatency) {
-      const fasterProvider = groqAverageLatency < openRouterAverageLatency ? 'Groq' : 'OpenRouter';
-      const fasterLatency = Math.min(groqAverageLatency, openRouterAverageLatency);
-      const slowerLatency = Math.max(groqAverageLatency, openRouterAverageLatency);
-      benchmarkInsight = `${scoreLeader} ${fasterProvider} is ${(slowerLatency / fasterLatency).toFixed(1)}× faster on average.`;
-    } else {
-      benchmarkInsight = scoreLeader;
-    }
+  const displayedBenchmarkModels = benchmark;
+  const selectedBenchmarkRows = selectedSlotsValid
+    ? [
+        benchmark.find((row) => row.provider === slotA.provider && row.model === slotA.model),
+        benchmark.find((row) => row.provider === slotB.provider && row.model === slotB.model),
+      ].filter((row): row is BenchmarkRow => Boolean(row?.average_score !== null && row?.average_score !== undefined))
+    : [];
+  const insightRows = selectedBenchmarkRows.length === 2 ? selectedBenchmarkRows : benchmark.filter((row) => row.average_score !== null);
+  const scoredInsightRows = insightRows.filter((row) => row.average_score !== null);
+  let benchmarkInsight = 'Run evaluations to create a data-based model comparison insight.';
+  if (scoredInsightRows.length === 1) {
+    const row = scoredInsightRows[0];
+    benchmarkInsight = `${row.provider} · ${row.model} averages ${Number(row.average_score).toFixed(1)}/100 across ${row.scored_runs} scored runs.`;
+  } else if (scoredInsightRows.length >= 2) {
+    const orderedByScore = [...scoredInsightRows].sort((a, b) => Number(b.average_score) - Number(a.average_score));
+    const scoreLeader = orderedByScore[0];
+    const nextBestScore = orderedByScore[1];
+    const scoreDifference = Number(scoreLeader.average_score) - Number(nextBestScore.average_score);
+    const scoreText = scoreDifference === 0
+      ? `${scoreLeader.provider} and ${nextBestScore.provider} have the same average score (${Number(scoreLeader.average_score).toFixed(1)}/100).`
+      : `${scoreLeader.provider} · ${scoreLeader.model} averages ${scoreDifference.toFixed(1)} points higher than the next model.`;
+    const fastest = scoredInsightRows.filter((row) => Number(row.average_latency_ms) > 0).sort((a, b) => Number(a.average_latency_ms) - Number(b.average_latency_ms))[0];
+    const speedText = fastest ? ` ${fastest.provider} · ${fastest.model} has the fastest average latency at ${Number(fastest.average_latency_ms).toLocaleString()} ms.` : '';
+    benchmarkInsight = `${scoreText}${speedText}`;
   }
 
   const fallbackFeaturedCaseId = Object.keys(evaluations).map(Number).sort((a, b) => b - a)[0] ?? null;
@@ -504,14 +513,14 @@ export default function Home() {
               <p className="ef-hero-subtitle">Benchmark performance. Uncover insights. Choose the best model for your use case.</p>
             </div>
             <div className="ef-hero-showcase">
-              {featuredResults.map((result) => {
-                const providerClass = result.provider === 'Groq' ? 'ef-provider-groq' : 'ef-provider-openrouter';
-                const cardClass = result.provider === 'Groq' ? 'ef-hero-card-groq' : 'ef-hero-card-openrouter';
+              {featuredResults.map((result, resultIndex) => {
+                const theme = providerTheme(result.provider);
+                const cardClass = resultIndex === 0 ? 'ef-hero-card-left' : 'ef-hero-card-right';
                 const isWinner = featuredWinner === result.provider;
                 return (
-                  <article key={`${result.runId || 'legacy'}:${result.provider}:${result.model}`} className={`ef-glass-card ef-provider-card ef-hero-model-card ${providerClass} ${cardClass}`}>
+                  <article key={`${result.runId || 'legacy'}:${result.provider}:${result.model}`} className={`ef-glass-card ef-provider-card ef-hero-model-card ${theme.className} ${cardClass}`}>
                     <div className="ef-hero-card-head">
-                      <div className={`ef-provider-icon ${providerClass}`} aria-hidden="true">{result.provider === 'Groq' ? 'ϟ' : '⬡'}</div>
+                      <div className={`ef-provider-icon ${theme.className}`} aria-hidden="true">{theme.icon}</div>
                       <div className="ef-hero-provider-name"><h2>{result.provider}</h2><p>{result.model}</p></div>
                       {isWinner && <span className="ef-winner-badge ef-hero-winner">★ Winner</span>}
                     </div>
@@ -548,7 +557,7 @@ export default function Home() {
               </div>
             </div>
             <div className="ef-provider-legend" aria-label="Compared providers">
-              {featuredResults.map((result) => <span key={result.provider}><i className={`ef-legend-dot ${result.provider === 'Groq' ? 'ef-legend-groq' : 'ef-legend-openrouter'}`} />{result.provider}</span>)}
+              {featuredResults.map((result) => <span key={result.provider}><i className={`ef-legend-dot ${providerTheme(result.provider).legendClass}`} />{result.provider}</span>)}
             </div>
             {featuredComparison ? (
               <div className={`ef-winner-reason ${featuredComparison.isTie ? 'ef-winner-reason-tie' : ''}`} role="status">
@@ -646,6 +655,15 @@ export default function Home() {
                   );
                 })}
               </div>
+              {!catalogLoading && providerCatalog.some((entry) => !entry.available) && (
+                <div className="mt-4 grid gap-2 sm:grid-cols-2" aria-label="Provider availability">
+                  {providerCatalog.filter((entry) => !entry.available).map((entry) => (
+                    <p key={entry.provider} className="break-words rounded-lg border border-amber-200/10 bg-amber-100/[0.025] px-3 py-2 text-xs leading-5 text-amber-100/65">
+                      <strong className="text-amber-100/85">{entry.provider} · Unavailable:</strong> {entry.reason || 'Model discovery is unavailable.'}
+                    </p>
+                  ))}
+                </div>
+              )}
               {slotSelectionError && <p role="alert" className="mt-3 text-xs text-amber-200">{slotSelectionError}</p>}
               {!selectedSlotsValid && !slotSelectionError && <p className="mt-3 text-xs text-white/40">Select one available model in each slot from different providers to enable evaluation.</p>}
             </div>
@@ -740,11 +758,11 @@ export default function Home() {
               {agentModelResults.length > 0 && (
                 <div className="mt-4 grid gap-3 sm:grid-cols-2">
                   {agentModelResults.map((result) => {
-                    const providerClass = result.provider === 'Groq' ? 'ef-provider-groq' : 'ef-provider-openrouter';
+                    const theme = providerTheme(result.provider);
                     const validScores = agentModelResults.filter((item) => item.success && item.score !== null);
                     const won = validScores.length === 2 && result.success && result.score !== null && result.score === Math.max(...validScores.map((item) => item.score ?? 0)) && validScores[0].score !== validScores[1].score;
                     return (
-                      <div key={result.model} className={`ef-glass-card ef-provider-card ${providerClass} ef-safe-wrap relative min-w-0 rounded-2xl border px-4 py-4 text-sm`}>
+                      <div key={result.model} className={`ef-glass-card ef-provider-card ${theme.className} ef-safe-wrap relative min-w-0 rounded-2xl border px-4 py-4 text-sm`}>
                         {won && <span className="ef-winner-badge absolute right-3 top-3 px-3 py-1 text-xs font-extrabold">🏆 Winner</span>}
                         <p className="break-words pr-2 font-semibold text-white/85">{result.provider} · {result.model}</p>
                         {result.score !== null ? (
@@ -836,7 +854,7 @@ export default function Home() {
                   {(evaluations[item.id]?.length ?? 0) > 0 && (
                       <div className="ef-saved-score-row">
                         {(evaluations[item.id] || []).filter((r) => r.success && r.score != null).map((r) => (
-                          <span key={r.provider} className={`ef-saved-score-pill ${r.provider === 'Groq' ? 'ef-saved-score-groq' : 'ef-saved-score-openrouter'}`}><i aria-hidden="true">{r.provider === 'Groq' ? 'G' : '⬡'}</i><span>{r.provider}</span><strong>{r.score}<small>/100</small></strong></span>
+                          <span key={r.provider} className={`ef-saved-score-pill ${providerTheme(r.provider).savedClass}`}><i aria-hidden="true">{providerTheme(r.provider).icon}</i><span>{r.provider}</span><strong>{r.score}<small>/100</small></strong></span>
                         ))}
                       </div>
                     )}
@@ -861,10 +879,10 @@ export default function Home() {
                             <div className="ef-saved-expected-answer"><p className="ef-saved-report-label">Expected Answer</p><p>{item.expected_answer}</p></div>
                             <div className="ef-model-answer-grid grid gap-3">
                               {caseResults.map((result) => {
-                                const providerClass = result.provider === 'Groq' ? 'ef-provider-groq' : 'ef-provider-openrouter';
+                                const theme = providerTheme(result.provider);
                                 const isWinner = winner === `${result.provider} wins`;
                                 return (
-                                  <div key={`${result.provider}:${result.model}`} className={`ef-glass-card ef-provider-card ${providerClass} ef-safe-wrap relative min-w-0 rounded-2xl border border-violet-300/15 bg-black/25 p-4`}>
+                                  <div key={`${result.provider}:${result.model}`} className={`ef-glass-card ef-provider-card ${theme.className} ef-safe-wrap relative min-w-0 rounded-2xl border border-violet-300/15 bg-black/25 p-4`}>
                                     {isWinner && <span className="ef-winner-badge absolute right-3 top-3 px-3 py-1 text-xs font-extrabold">🏆 Winner</span>}
                                     <div className="flex min-w-0 flex-wrap items-start justify-between gap-3 pr-1">
                                       <div>
@@ -940,15 +958,14 @@ export default function Home() {
               </thead>
               <tbody>
                 {displayedBenchmarkModels.map((model) => {
-                  const row = benchmark.find((entry) => entry.provider === model.provider && entry.model === model.model);
                   return (
-                    <tr key={model.model} className="border-b border-white/[0.06] last:border-0">
+                    <tr key={model.modelKey} className="border-b border-white/[0.06] last:border-0">
                       <td className="px-5 py-4">
                         <span className="font-semibold text-white/85">{model.provider}</span>
                         <span className="mt-1 block text-xs text-white/35">{model.model}</span>
                       </td>
-                      <td className="px-5 py-4 text-violet-200">{row?.average_score === null || row?.average_score === undefined ? '—' : `${Number(row.average_score).toFixed(1)} / 100`}</td>
-                      <td className="px-5 py-4 text-cyan-100/80">{row?.average_latency_ms === null || row?.average_latency_ms === undefined ? '—' : `${Number(row.average_latency_ms)} ms`}</td>
+                      <td className="px-5 py-4 text-violet-200">{model.average_score === null ? '—' : `${Number(model.average_score).toFixed(1)} / 100`}</td>
+                      <td className="px-5 py-4 text-cyan-100/80">{model.average_latency_ms === null ? '—' : `${Number(model.average_latency_ms)} ms`}</td>
                     </tr>
                   );
                 })}
@@ -962,19 +979,20 @@ export default function Home() {
                 <p className="text-xs text-white/45">Higher is better · average of saved runs</p>
               </div>
               <div className="ef-horizontal-score-chart mt-5">
-                {[
-                  { provider: 'Groq', score: groqAverageScore, color: 'linear-gradient(90deg,#f56c32,#ffb15a)', glow: 'rgba(255,122,49,.32)' },
-                  { provider: 'OpenRouter', score: openRouterAverageScore, color: 'linear-gradient(90deg,#546eff,#a179ff)', glow: 'rgba(102,112,255,.34)' },
-                ].map((item) => (
-                  <div className="ef-horizontal-score-row" key={item.provider}>
-                    <span className="ef-horizontal-score-label"><i className={item.provider === 'Groq' ? 'ef-legend-dot ef-legend-groq' : 'ef-legend-dot ef-legend-openrouter'} />{item.provider}</span>
-                    <div className="ef-horizontal-score-track" aria-label={`${item.provider} average score ${item.score === null ? 'not available' : `${item.score} out of 100`}`}>
-                      {item.score !== null && <div className="ef-horizontal-score-fill" style={{ width: `${Math.min(100, Math.max(0, item.score))}%`, background: item.color, boxShadow: `0 0 18px ${item.glow}` }} />}
+                {displayedBenchmarkModels.map((item) => {
+                  const theme = providerTheme(item.provider);
+                  const score = item.average_score === null ? null : Number(item.average_score);
+                  return (
+                  <div className="ef-horizontal-score-row" key={item.modelKey}>
+                    <span className="ef-horizontal-score-label"><i className={`ef-legend-dot ${theme.legendClass}`} />{item.provider} · {item.model}</span>
+                    <div className="ef-horizontal-score-track" aria-label={`${item.provider} ${item.model} average score ${score === null ? 'not available' : `${score} out of 100`}`}>
+                      {score !== null && <div className="ef-horizontal-score-fill" style={{ width: `${Math.min(100, Math.max(0, score))}%`, background: theme.color, boxShadow: `0 0 18px ${theme.glow}` }} />}
                     </div>
-                    <strong className="ef-horizontal-score-value">{item.score === null ? '—' : item.score.toFixed(1)}</strong>
+                    <strong className="ef-horizontal-score-value">{score === null ? '—' : score.toFixed(1)}</strong>
                   </div>
-                ))}
-                {groqAverageScore === null && openRouterAverageScore === null && <p className="ef-horizontal-score-empty">No saved scores to chart yet.</p>}
+                  );
+                })}
+                {!displayedBenchmarkModels.some((item) => item.average_score !== null) && <p className="ef-horizontal-score-empty">No saved scores to chart yet.</p>}
               </div>
               <p className="mt-3 text-xs text-white/35">Average score out of 100 from saved runs</p>
             </div>
@@ -986,8 +1004,7 @@ export default function Home() {
               </div>
               <p className="mt-5 break-words text-sm leading-7 text-white/70">{benchmarkInsight}</p>
               <div className="mt-5 border-t border-white/10 pt-4 text-xs leading-6 text-white/45">
-                {groqBenchmark && <p>Groq: {groqBenchmark.scored_runs} scored runs of {groqBenchmark.total_runs}.</p>}
-                {openRouterBenchmark && <p>OpenRouter: {openRouterBenchmark.scored_runs} scored runs of {openRouterBenchmark.total_runs}.</p>}
+                {displayedBenchmarkModels.map((model) => <p key={model.modelKey}>{model.provider} · {model.model}: {model.scored_runs} scored runs of {model.total_runs}.</p>)}
               </div>
             </aside>
           </div>

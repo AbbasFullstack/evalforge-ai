@@ -1,3 +1,5 @@
+import { fetchWithCredentialFallback } from './provider-credentials.mjs';
+
 export const evaluationModels = [
   {
     provider: 'Groq',
@@ -64,52 +66,80 @@ export async function evaluateWithModel(
   expectedAnswer: string,
 ): Promise<EvaluationAttempt> {
   const startedAt = Date.now();
-  const apiKey = process.env[modelConfig.keyName];
+  const config = modelConfig as {
+    provider: string;
+    model: string;
+    endpoint: string;
+    keyName: string;
+    fallbackKeyName?: string;
+    maxTokensField: 'max_completion_tokens' | 'max_tokens';
+  };
+  const credentialNames = [config.keyName, config.fallbackKeyName].filter((name): name is string => Boolean(name));
+  const credentials = credentialNames.map((name) => process.env[name]);
 
-  if (!apiKey) {
+  if (!credentials.some(Boolean)) {
     return {
-      provider: modelConfig.provider,
-      model: modelConfig.model,
+      provider: config.provider,
+      model: config.model,
       success: false,
       answer: null,
       score: null,
       scoreReason: null,
       latencyMs: 0,
-      error: `${modelConfig.keyName} is missing from the server environment.`,
+      error: `No API key is configured for ${config.provider}. Add ${credentialNames.join(' or ')} to the server environment.`,
     };
   }
 
   try {
-    const response = await fetch(modelConfig.endpoint, {
+    const requestBody = {
+      model: config.model,
+      messages: [
+        { role: 'system', content: 'Answer the user question directly and clearly. Do not refer to an expected answer or scoring rubric.' },
+        { role: 'user', content: question },
+      ],
+      temperature: 0.2,
+      [config.maxTokensField]: 1200,
+    };
+    const { response, usedFallback, statuses } = await fetchWithCredentialFallback(credentials, (apiKey) => fetch(config.endpoint, {
       method: 'POST',
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        model: modelConfig.model,
-        messages: [
-          { role: 'system', content: 'Answer the user question directly and clearly. Do not refer to an expected answer or scoring rubric.' },
-          { role: 'user', content: question },
-        ],
-        temperature: 0.2,
-        [modelConfig.maxTokensField]: 1200,
-      }),
+      headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(requestBody),
       signal: AbortSignal.timeout(60_000),
       cache: 'no-store',
-    });
+    }));
+    if (!response) throw new Error('Provider credentials were not available.');
 
     if (!response.ok) {
-      const error = response.status === 401 || response.status === 403
-        ? 'The provider rejected its API key. Check the provider key in the server environment.'
-        : response.status === 429
-          ? 'The provider rate limit was reached. Try again shortly.'
-          : response.status >= 500
-            ? 'The provider is temporarily unavailable. Try again shortly.'
-            : `The provider request failed (HTTP ${response.status}).`;
+      let error: string;
+      if (usedFallback) {
+        const [primaryStatus, fallbackStatus] = statuses;
+        if ([401, 403].includes(primaryStatus) && [401, 403].includes(fallbackStatus)) {
+          error = `${config.provider} rejected both configured API keys. Check the keys in the server environment.`;
+        } else if (primaryStatus === 429 && fallbackStatus === 429) {
+          error = `${config.provider} rate-limited both configured API keys. Try again after the provider limit resets.`;
+        } else if ([401, 403].includes(primaryStatus) && fallbackStatus === 429) {
+          error = `${config.provider} rejected the primary API key and rate-limited the fallback key. Check the primary key or retry later.`;
+        } else if (primaryStatus === 429 && [401, 403].includes(fallbackStatus)) {
+          error = `${config.provider} rate-limited the primary API key and rejected the fallback key. Check the fallback key or retry later.`;
+        } else if ([401, 403].includes(fallbackStatus)) {
+          error = `${config.provider} rejected the fallback API key; the primary request returned HTTP ${primaryStatus}. Check the configured keys.`;
+        } else if (fallbackStatus === 429) {
+          error = `${config.provider} rate-limited the fallback API key; the primary request returned HTTP ${primaryStatus}. Try again shortly.`;
+        } else {
+          error = `${config.provider} model request failed: primary key HTTP ${primaryStatus}; fallback key HTTP ${fallbackStatus}.`;
+        }
+      } else if (response.status === 401 || response.status === 403) {
+        error = `${config.provider} rejected its configured API key. Check the key in the server environment.`;
+      } else if (response.status === 429) {
+        error = `${config.provider} rate limit was reached. Try again shortly.`;
+      } else if (response.status >= 500) {
+        error = `${config.provider} is temporarily unavailable. Try again shortly.`;
+      } else {
+        error = `${config.provider} request failed (HTTP ${response.status}).`;
+      }
       return {
-        provider: modelConfig.provider,
-        model: modelConfig.model,
+        provider: config.provider,
+        model: config.model,
         success: false,
         answer: null,
         score: null,
@@ -138,8 +168,8 @@ export async function evaluateWithModel(
 
     const scoring = scoreAnswer(answer, expectedAnswer);
     return {
-      provider: modelConfig.provider,
-      model: modelConfig.model,
+      provider: config.provider,
+      model: config.model,
       success: true,
       answer,
       score: scoring.score,
