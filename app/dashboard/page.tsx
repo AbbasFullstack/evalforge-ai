@@ -945,7 +945,7 @@ export default function Home() {
 
         <section id="benchmark-section" className="relative z-10 mx-auto max-w-6xl px-5 pb-24 sm:px-8" aria-labelledby="benchmark-heading">
           <h2 id="benchmark-heading" className="text-2xl font-bold">Benchmark</h2>
-          <p className="mt-2 text-sm text-white/45">Your saved runs by model. Measured provider requests, including failures, count toward latency; missing-key checks do not.</p>
+          <p className="mt-2 text-sm text-white/45">Your saved runs by model. Average score and latency use successful scored runs only; failed attempts count toward total runs.</p>
           {benchmarkError && <p role="status" className="mt-3 text-sm text-amber-200/80">{benchmarkError}</p>}
           <div className="ef-benchmark-table-wrap ef-glass-card mt-5 overflow-x-auto rounded-2xl border border-white/10 bg-white/[0.04]">
             <table className="w-full min-w-[520px] text-left text-sm">
@@ -963,6 +963,7 @@ export default function Home() {
                       <td className="px-5 py-4">
                         <span className="font-semibold text-white/85">{model.provider}</span>
                         <span className="mt-1 block text-xs text-white/35">{model.model}</span>
+                        <span className="mt-1 block text-xs text-white/35">{model.scored_runs} scored runs of {model.total_runs}</span>
                       </td>
                       <td className="px-5 py-4 text-violet-200">{model.average_score === null ? '—' : `${Number(model.average_score).toFixed(1)} / 100`}</td>
                       <td className="px-5 py-4 text-cyan-100/80">{model.average_latency_ms === null ? '—' : `${Number(model.average_latency_ms)} ms`}</td>
@@ -1003,9 +1004,6 @@ export default function Home() {
                 <h3 className="text-lg font-bold">Key Insight</h3>
               </div>
               <p className="mt-5 break-words text-sm leading-7 text-white/70">{benchmarkInsight}</p>
-              <div className="mt-5 border-t border-white/10 pt-4 text-xs leading-6 text-white/45">
-                {displayedBenchmarkModels.map((model) => <p key={model.modelKey}>{model.provider} · {model.model}: {model.scored_runs} scored runs of {model.total_runs}.</p>)}
-              </div>
             </aside>
           </div>
         </section>

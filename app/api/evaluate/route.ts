@@ -41,7 +41,7 @@ async function getBenchmark(userId: string) {
     SELECT
       model,
       ROUND(AVG(score)::numeric, 1)::float AS average_score,
-      ROUND(AVG(NULLIF(latency_ms, 0)))::integer AS average_latency_ms,
+      ROUND(AVG(CASE WHEN score IS NOT NULL AND error IS NULL AND latency_ms > 0 THEN latency_ms END))::integer AS average_latency_ms,
       COUNT(score)::integer AS scored_runs,
       COUNT(*)::integer AS total_runs
     FROM evaluation_results
@@ -49,10 +49,38 @@ async function getBenchmark(userId: string) {
     GROUP BY model
     ORDER BY model
   `;
-  return (rows as unknown as Array<{ model: string; average_score: number | null; average_latency_ms: number | null; scored_runs: number; total_runs: number }>).map((row) => {
+  type BenchmarkRow = { model: string; provider: ProviderName; modelKey: string; average_score: number | null; average_latency_ms: number | null; scored_runs: number; total_runs: number };
+  const merged = new Map<string, BenchmarkRow>();
+  for (const row of rows as unknown as Array<{ model: string; average_score: number | null; average_latency_ms: number | null; scored_runs: number; total_runs: number }>) {
     const parsed = parseStoredModelKey(row.model);
-    return { ...row, provider: parsed.provider, model: parsed.model, modelKey: storedModelKey(parsed.provider, parsed.model) };
-  });
+    // Historical runs saved "gpt-oss-120b"; newer runs save "openai/gpt-oss-120b".
+    // Group aliases of the same model within one provider into a single row.
+    const baseModel = parsed.model.toLowerCase().replace(/:free$/, '').replace(/^openai\/(gpt-oss-.*)$/, '$1');
+    const key = `${parsed.provider}::${baseModel}`;
+    const existing = merged.get(key);
+    if (!existing) {
+      merged.set(key, { ...row, provider: parsed.provider, model: parsed.model, modelKey: storedModelKey(parsed.provider, parsed.model) });
+      continue;
+    }
+    const scoredRuns = existing.scored_runs + row.scored_runs;
+    const weighted = (a: number | null, b: number | null) =>
+      scoredRuns === 0 || (a === null && b === null)
+        ? null
+        : ((a ?? 0) * existing.scored_runs + (b ?? 0) * row.scored_runs) / scoredRuns;
+    const averageScore = weighted(existing.average_score, row.average_score);
+    const averageLatency = weighted(existing.average_latency_ms, row.average_latency_ms);
+    const displayModel = [existing.model, parsed.model].includes('openai/gpt-oss-120b') ? 'openai/gpt-oss-120b' : existing.model;
+    merged.set(key, {
+      ...existing,
+      model: displayModel,
+      modelKey: storedModelKey(existing.provider, displayModel),
+      average_score: averageScore === null ? null : Math.round(averageScore * 10) / 10,
+      average_latency_ms: averageLatency === null ? null : Math.round(averageLatency),
+      scored_runs: scoredRuns,
+      total_runs: existing.total_runs + row.total_runs,
+    });
+  }
+  return [...merged.values()];
 }
 
 type SelectedSlot = { provider: ProviderName; model: string };
