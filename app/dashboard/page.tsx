@@ -280,7 +280,7 @@ export default function Home() {
       const reportResponse = await fetch('/api/agent/report', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ test_case_id: testCase.id, slot_a: slotA, slot_b: slotB }),
+        body: JSON.stringify({ test_case_id: testCase.id, run_id: evaluateData.runId, slot_a: slotA, slot_b: slotB }),
       });
       const reportData = await reportResponse.json();
       if (!reportResponse.ok) throw new Error(reportData.error || 'The agent report could not be saved.');

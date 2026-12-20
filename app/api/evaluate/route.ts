@@ -3,8 +3,11 @@ import { auth } from '@clerk/nextjs/server';
 import { ensureEvaluationResultsTable, ensureTable, sql } from '../../../lib/db';
 import { evaluateWithModel, type EvaluationAttempt } from '../../../lib/evaluation';
 import { getSelectedModelConfig, isAllowedProvider, parseStoredModelKey, storedModelKey, type ProviderName } from '../../../lib/provider-catalog';
+import { buildEvaluationRows, createEvaluationRunId, selectLatestCompletePair } from '../../../lib/evaluation-runs.mjs';
 
 type EvaluationResultRow = {
+  id: number;
+  run_id: string | null;
   test_case_id: number;
   model: string;
   answer: string | null;
@@ -12,19 +15,13 @@ type EvaluationResultRow = {
   score_reason: string | null;
   latency_ms: number;
   error: string | null;
+  created_at: string;
 };
 
-function formatAttempt(row: {
-  test_case_id: number;
-  model: string;
-  answer: string | null;
-  score: number | null;
-  score_reason: string | null;
-  latency_ms: number;
-  error: string | null;
-}) {
+function formatAttempt(row: Pick<EvaluationResultRow, 'run_id' | 'test_case_id' | 'model' | 'answer' | 'score' | 'score_reason' | 'latency_ms' | 'error'>) {
   const parsed = parseStoredModelKey(row.model);
   return {
+    runId: row.run_id,
     testCaseId: row.test_case_id,
     provider: parsed.provider,
     model: parsed.model,
@@ -73,30 +70,27 @@ export async function GET() {
 
   try {
     await ensureEvaluationResultsTable();
-    const [benchmark, latestRows] = await Promise.all([
+    const [benchmark, savedRows] = await Promise.all([
       getBenchmark(userId),
       sql`
-        WITH ranked_attempts AS (
-          SELECT
-            test_case_id, model, answer, score, score_reason, latency_ms, error,
-            ROW_NUMBER() OVER (
-              PARTITION BY test_case_id
-              ORDER BY created_at DESC, id DESC
-            ) AS attempt_rank
-          FROM evaluation_results
-          WHERE user_id = ${userId}
-        )
-        SELECT test_case_id, model, answer, score, score_reason, latency_ms, error
-        FROM ranked_attempts
-        WHERE attempt_rank <= 2
-        ORDER BY test_case_id, attempt_rank DESC
+        SELECT id, run_id, test_case_id, model, answer, score, score_reason, latency_ms, error, created_at
+        FROM evaluation_results
+        WHERE user_id = ${userId} AND run_id IS NOT NULL
+        ORDER BY test_case_id, created_at DESC, id DESC
       `,
     ]);
 
-    return NextResponse.json({
-      benchmark,
-      latestResults: (latestRows as unknown as EvaluationResultRow[]).map(formatAttempt),
-    });
+    const rowsByTestCase = new Map<number, EvaluationResultRow[]>();
+    for (const row of savedRows as unknown as EvaluationResultRow[]) {
+      const group = rowsByTestCase.get(row.test_case_id) || [];
+      group.push(row);
+      rowsByTestCase.set(row.test_case_id, group);
+    }
+    const latestResults = [...rowsByTestCase.values()]
+      .flatMap((rows) => selectLatestCompletePair(rows))
+      .map(formatAttempt);
+
+    return NextResponse.json({ benchmark, latestResults });
   } catch {
     return NextResponse.json({ error: 'Could not load evaluation results.' }, { status: 500 });
   }
@@ -158,27 +152,38 @@ export async function POST(request: Request) {
       attempts.push(await evaluateWithModel(modelConfig, testCase.question, testCase.expected_answer));
     }
 
-    for (const attempt of attempts) {
-      await sql`
+    const runId = createEvaluationRunId();
+    const rows = buildEvaluationRows(runId, userId, testCaseId, attempts, (provider, model) => storedModelKey(provider as ProviderName, model));
+    try {
+      await sql.transaction((transactionSql) => rows.map((row) => transactionSql`
         INSERT INTO evaluation_results (
-          user_id, test_case_id, model, answer, score, score_reason, latency_ms, error
+          user_id, test_case_id, model, answer, score, score_reason, latency_ms, error, run_id
         )
         VALUES (
-          ${userId}, ${testCaseId}, ${storedModelKey(attempt.provider as ProviderName, attempt.model)}, ${attempt.answer},
-          ${attempt.score}, ${attempt.scoreReason}, ${attempt.latencyMs}, ${attempt.error}
+          ${row.user_id}, ${row.test_case_id}, ${row.model}, ${row.answer}, ${row.score},
+          ${row.score_reason}, ${row.latency_ms}, ${row.error}, ${row.run_id}
         )
-      `;
+      `));
+    } catch {
+      return NextResponse.json({ error: 'Evaluation results could not be saved atomically. No partial run was saved; check the database connection and try again.' }, { status: 500 });
     }
 
-    const benchmark = await getBenchmark(userId);
+    let benchmark;
+    try {
+      benchmark = await getBenchmark(userId);
+    } catch {
+      return NextResponse.json({ error: 'Both evaluation results were saved atomically, but benchmark data could not be loaded.' }, { status: 500 });
+    }
     return NextResponse.json({
+      runId,
       results: attempts.map((attempt) => ({
         testCaseId,
+        runId,
         ...attempt,
       })),
       benchmark,
     });
   } catch {
-    return NextResponse.json({ error: 'Evaluation results could not be saved. Check the database connection and try again.' }, { status: 500 });
+    return NextResponse.json({ error: 'Evaluation could not be completed. Check the provider and database configuration and try again.' }, { status: 500 });
   }
 }

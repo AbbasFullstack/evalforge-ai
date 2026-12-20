@@ -31,9 +31,11 @@ export async function ensureEvaluationResultsTable() {
       score_reason TEXT,
       latency_ms INTEGER NOT NULL,
       error TEXT,
+      run_id TEXT,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
   `;
+  await sql`ALTER TABLE evaluation_results ADD COLUMN IF NOT EXISTS run_id TEXT`;
 }
 
 export async function ensureAgentRunsTable() {
