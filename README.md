@@ -1,15 +1,17 @@
 <div align="center">
 
-# ⚡ EvalForge AI
+<img src="https://capsule-render.vercel.app/api?type=waving&color=0:7C3AED,100:06B6D4&height=180&section=header&text=EvalForge%20AI&fontSize=52&fontColor=ffffff&animation=fadeIn&fontAlignY=38&desc=Test.%20Score.%20Compare%20AI%20Models.&descAlignY=58&descSize=18" width="100%"/>
 
-### Test. Score. Compare AI Models.
+<img src="https://readme-typing-svg.demolab.com?font=Fira+Code&weight=600&size=20&pause=1000&color=06B6D4&center=true&vCenter=true&width=620&lines=Same+test.+Two+models.+One+winner.;Transparent+scores+with+evidence;Latency+tracked+on+every+run" alt="Typing SVG"/>
 
 **Run the same test on two AI models, then see a transparent score report.**
 
-[[Live Demo](https://img.shields.io/badge/Live_Demo-Open_App-7C3AED?style=for-the-badge)](https://evalforge-ai-iota.vercel.app)
-[[Next.js](https://img.shields.io/badge/Next.js-App_Router-000000?style=for-the-badge&logo=nextdotjs)](https://nextjs.org)
-[[TypeScript](https://img.shields.io/badge/TypeScript-3178C6?style=for-the-badge&logo=typescript&logoColor=white)](https://www.typescriptlang.org)
-[[Neon](https://img.shields.io/badge/Neon-PostgreSQL-00E599?style=for-the-badge)](https://neon.tech)
+[![Live Demo](https://img.shields.io/badge/Live_Demo-Open_App-7C3AED?style=for-the-badge)](https://evalforge-ai-iota.vercel.app)
+[![Next.js](https://img.shields.io/badge/Next.js-App_Router-000000?style=for-the-badge&logo=nextdotjs)](https://nextjs.org)
+[![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?style=for-the-badge&logo=typescript&logoColor=white)](https://www.typescriptlang.org)
+[![Neon](https://img.shields.io/badge/Neon-PostgreSQL-00E599?style=for-the-badge)](https://neon.tech)
+
+<img src="https://skillicons.dev/icons?i=nextjs,ts,tailwind,postgres,vercel&theme=dark" alt="Tech stack"/>
 
 </div>
 
