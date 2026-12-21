@@ -640,9 +640,11 @@ button,a,select,textarea,input { -webkit-tap-highlight-color:transparent; }
 .ef-winner-reason p strong { color: #d5c2ff; }
 .ef-winner-reason-tie { border-color: rgba(255, 211, 116, .45); background: linear-gradient(110deg, rgba(107, 76, 23, .34), rgba(58, 42, 89, .55)); }
 .ef-tie-flag { display: inline-flex; flex: 0 0 auto; align-items: center; justify-content: center; padding: 4px 8px; border: 1px solid rgba(255, 223, 148, .84); border-radius: 999px; background: linear-gradient(135deg, #fff0aa, #e6ad3d 54%, #fff1b5); color: #342000; font-size: 10px; font-weight: 900; letter-spacing: .08em; box-shadow: 0 0 16px rgba(255,190,70,.28); }
+.ef-close-call-flag { display: inline-flex; flex: 0 0 auto; align-items: center; justify-content: center; padding: 4px 8px; border: 1px solid rgba(193, 157, 255, .72); border-radius: 999px; background: linear-gradient(135deg, rgba(113, 75, 207, .68), rgba(67, 74, 169, .68)); color: #f1eaff; font-size: 10px; font-weight: 850; letter-spacing: .025em; box-shadow: 0 0 14px rgba(150, 111, 255, .19); }
 .ef-winner-reason-pending { border-color: rgba(159, 157, 255, .18); background: rgba(15, 20, 46, .44); color: #aeb6d4; }
 @media (max-width: 480px) {
   .ef-winner-reason { gap: 8px; margin-top: 10px; padding: 9px 10px; }
   .ef-winner-reason p { font-size: 11px; }
   .ef-tie-flag { padding: 4px 7px; font-size: 9px; }
+  .ef-close-call-flag { padding: 4px 7px; font-size: 9px; }
 }

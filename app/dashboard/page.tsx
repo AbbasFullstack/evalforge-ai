@@ -7,6 +7,7 @@ import Image from 'next/image';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import type { ProviderCatalogEntry, ProviderName } from '../../lib/provider-catalog';
+import { getWinnerReason } from '../../lib/comparison-report.mjs';
 import { calculateUseCaseRecommendation, useCaseModes } from '../../lib/use-case-recommendation.mjs';
 
 type TestCase = { id: number; question: string; expected_answer: string; category: string; created_at: string };
@@ -41,39 +42,6 @@ type AgentRun = {
   created_at: string;
 };
 type ModelSlot = { provider: ProviderName | ''; model: string };
-
-function getWinnerReason(results: EvaluationResult[]) {
-  const successful = results.filter((result) => result.success && result.score !== null);
-  if (successful.length !== 2) return null;
-
-  const [first, second] = successful;
-  if (first.score === second.score) {
-    const latencyDifference = Math.abs(first.latencyMs - second.latencyMs);
-    if (latencyDifference === 0) {
-      return {
-        isTie: true,
-        flag: `TIE — both models scored ${first.score}/100`,
-        reason: `Scores are tied at ${first.score}/100 and both responses had the same measured latency (${first.latencyMs} ms).`,
-      };
-    }
-    const faster = first.latencyMs < second.latencyMs ? first : second;
-    const slower = first.latencyMs < second.latencyMs ? second : first;
-    const speedRatio = faster.latencyMs > 0 ? ` (${(slower.latencyMs / faster.latencyMs).toFixed(1)}×)` : '';
-    return {
-      isTie: true,
-      flag: `TIE — ${first.score}/100 each · ${faster.provider} faster by ${(latencyDifference / 1000).toFixed(1)} s${speedRatio}`,
-      reason: `Scores are tied at ${first.score}/100. ${faster.provider} was faster by ${(latencyDifference / 1000).toFixed(1)} s${speedRatio}, measured ${faster.latencyMs} ms vs ${slower.latencyMs} ms.`,
-    };
-  }
-
-  const winner = first.score! > second.score! ? first : second;
-  const loser = winner === first ? second : first;
-  return {
-    isTie: false,
-    flag: `${winner.provider} wins`,
-    reason: `${winner.provider} won by ${Math.abs(winner.score! - loser.score!)} points (${winner.score}/100 vs ${loser.score}/100).`,
-  };
-}
 
 const selectableProviders: ProviderName[] = ['Groq', 'OpenRouter', 'OrcaRouter', 'Fast Router'];
 
@@ -561,6 +529,7 @@ export default function Home() {
             </div>
             {featuredComparison ? (
               <div className={`ef-winner-reason ${featuredComparison.isTie ? 'ef-winner-reason-tie' : ''}`} role="status">
+                {featuredComparison.isCloseCall && <strong className="ef-close-call-flag">{featuredComparison.closeCallFlag}</strong>}
                 {featuredComparison.isTie && <strong className="ef-tie-flag">TIE</strong>}
                 <p><strong>Winner Reason:</strong> {featuredComparison.reason}</p>
               </div>
@@ -925,6 +894,7 @@ export default function Home() {
                             </div>
                             {comparison ? (
                               <div className={`ef-winner-reason ${comparison.isTie ? 'ef-winner-reason-tie' : ''}`} role="status">
+                                {comparison.isCloseCall && <strong className="ef-close-call-flag">{comparison.closeCallFlag}</strong>}
                                 {comparison.isTie && <strong className="ef-tie-flag">TIE</strong>}
                                 <p><strong>Winner Reason:</strong> {comparison.reason}</p>
                               </div>
