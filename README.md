@@ -1,52 +1,66 @@
-# EvalForge AI
+<div align="center">
 
-**Test. Score. Compare AI Models.**
+# ⚡ EvalForge AI
 
-EvalForge AI is an AI agent evaluation platform concept. A user creates a repeatable question with an expected answer, sends the same test to two AI models, and receives a transparent comparison and score report.
+### Test. Score. Compare AI Models.
 
-## Step 1 Status
+**Run the same test on two AI models, then see a transparent score report.**
 
-Step 1 is a responsive UI foundation only:
+[[Live Demo](https://img.shields.io/badge/Live_Demo-Open_App-7C3AED?style=for-the-badge)](https://evalforge-ai-iota.vercel.app)
+[[Next.js](https://img.shields.io/badge/Next.js-App_Router-000000?style=for-the-badge&logo=nextdotjs)](https://nextjs.org)
+[[TypeScript](https://img.shields.io/badge/TypeScript-3178C6?style=for-the-badge&logo=typescript&logoColor=white)](https://www.typescriptlang.org)
+[[Neon](https://img.shields.io/badge/Neon-PostgreSQL-00E599?style=for-the-badge)](https://neon.tech)
 
-- Premium dark landing page
-- Three-part workflow overview: Create Test Case, Run on 2 Models, Get Score Report
-- Test case form with Question, Expected Answer, and Category fields
-- Sample test case clearly labeled **Sample - Demo Only**
-- Save button intentionally shows **Coming in Step 2**
+</div>
 
-No test cases are saved yet. No AI model is called. No score is calculated. No API key is required or used in this step.
+---
 
-## One-Week Plan
+## 🎯 What is EvalForge AI?
 
-1. **Step 1 — UI foundation:** create the responsive product shell and test-case form.
-2. **Step 2 — Test case storage:** add a Neon database schema and save/list/delete test cases.
-3. **Step 3 — Model runner:** call Groq and OpenRouter with the same prompt and expected answer.
-4. **Step 4 — Evaluation engine:** calculate transparent scores and capture reasons/evidence.
-5. **Step 5 — Reports:** build side-by-side model results and a useful score report.
-6. **Step 6 — QA and safety:** add validation, error states, rate limits, and test coverage.
-7. **Step 7 — Portfolio polish:** documentation, screenshots, deployment, and final live verification.
+EvalForge AI is a live AI model evaluation platform. You create a repeatable test case with a question and an expected answer, run it on **two models from different providers**, and get a side-by-side report with scores, latency, and evidence.
 
-## Tech Stack
+No guessing which model is better. **Test it, score it, prove it.**
 
-| Layer | Step 1 choice |
-| --- | --- |
-| Framework | Next.js App Router |
+## ✨ Live Features
+
+- 🧪 **Test Cases** — create, save, list, and delete repeatable test cases
+- 🤖 **Two-Model Runs** — same prompt sent to 2 models from different providers
+- 📊 **Transparent Scoring** — clear score report with reasons and evidence
+- ⏱️ **Latency Tracking** — response time captured for every run, including failed runs
+- 💾 **Saved Results** — test cases and history persist in Neon PostgreSQL
+- 🔐 **Sign In / Sign Up** — your workspace stays yours after refresh
+- 🌙 **Premium Dark UI** — landing page, dashboard, and saved test cases
+- 🛡️ **Server-Side Keys** — provider API keys never reach the browser
+
+## 🔄 How It Works
+
+1. **Create** a test case: question, expected answer, category
+2. **Pick** two models from two different providers
+3. **Run** the same test on both models
+4. **Compare** scores, latency, and evidence side by side
+5. **Save** the result and repeat anytime
+
+## 🛠️ Tech Stack
+
+| Layer | Choice |
+|---|---|
+| Framework | Next.js (App Router) |
 | Language | TypeScript |
 | Styling | Tailwind CSS v4 |
-| UI state | React client state only |
-| Database | Planned for Step 2: Neon PostgreSQL |
-| AI providers | Planned for later: Groq and OpenRouter |
+| Database | Neon PostgreSQL |
+| AI Providers | Multiple providers, server-side only |
+| Deployment | Vercel |
 
-## Run Locally
+## 🚀 Run Locally
 
 ```bash
 npm install
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000).
+Open http://localhost:3000
 
-## Checks
+## ✅ Checks
 
 ```bash
 npm run lint
@@ -54,21 +68,22 @@ npm run typecheck
 npm run build
 ```
 
-## Repository Structure
+## 🔒 Safety and Honesty
 
-```text
-app/
-├── globals.css    # Global dark theme and Tailwind entry
-├── layout.tsx     # Metadata and root layout
-└── page.tsx       # Step 1 landing page and UI-only form
-```
+- API keys stay server-side and are never committed to this repository
+- Scores show their reasons, not just a number
+- Failed runs are reported honestly, with latency still recorded
 
-## Safety and Honesty
+## 🗺️ Roadmap
 
-EvalForge AI is not yet connected to AI providers or a database. Step 1 uses no credentials and does not persist anything. Future provider keys must remain server-side and must never be committed to this repository.
+- [ ] Close Call flag when scores differ by 2 points or less
+- [ ] More evaluation categories
+- [ ] Weekly feature upgrades
 
-## Status
+---
 
-**Step 1 — UI foundation complete.**
+<div align="center">
 
-Built by Abbas Hussain.
+**Built by Abbas Hussain** · Quality over quantity
+
+</div>
