@@ -7,7 +7,6 @@ import Image from 'next/image';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import type { ProviderCatalogEntry, ProviderName } from '../../lib/provider-catalog';
-import { getWinnerReason } from '../../lib/comparison-report.mjs';
 import { calculateUseCaseRecommendation, useCaseModes } from '../../lib/use-case-recommendation.mjs';
 
 type TestCase = { id: number; question: string; expected_answer: string; category: string; created_at: string };
@@ -43,12 +42,45 @@ type AgentRun = {
 };
 type ModelSlot = { provider: ProviderName | ''; model: string };
 
-const selectableProviders: ProviderName[] = ['Groq', 'OpenRouter', 'OrcaRouter', 'Fast Router'];
+function getWinnerReason(results: EvaluationResult[]) {
+  const successful = results.filter((result) => result.success && result.score !== null);
+  if (successful.length !== 2) return null;
+
+  const [first, second] = successful;
+  if (first.score === second.score) {
+    const latencyDifference = Math.abs(first.latencyMs - second.latencyMs);
+    if (latencyDifference === 0) {
+      return {
+        isTie: true,
+        flag: `TIE — both models scored ${first.score}/100`,
+        reason: `Scores are tied at ${first.score}/100 and both responses had the same measured latency (${first.latencyMs} ms).`,
+      };
+    }
+    const faster = first.latencyMs < second.latencyMs ? first : second;
+    const slower = first.latencyMs < second.latencyMs ? second : first;
+    const speedRatio = faster.latencyMs > 0 ? ` (${(slower.latencyMs / faster.latencyMs).toFixed(1)}×)` : '';
+    return {
+      isTie: true,
+      flag: `TIE — ${first.score}/100 each · ${faster.provider} faster by ${(latencyDifference / 1000).toFixed(1)} s${speedRatio}`,
+      reason: `Scores are tied at ${first.score}/100. ${faster.provider} was faster by ${(latencyDifference / 1000).toFixed(1)} s${speedRatio}, measured ${faster.latencyMs} ms vs ${slower.latencyMs} ms.`,
+    };
+  }
+
+  const winner = first.score! > second.score! ? first : second;
+  const loser = winner === first ? second : first;
+  return {
+    isTie: false,
+    flag: `${winner.provider} wins`,
+    reason: `${winner.provider} won by ${Math.abs(winner.score! - loser.score!)} points (${winner.score}/100 vs ${loser.score}/100).`,
+  };
+}
+
+const selectableProviders: ProviderName[] = ['Groq', 'OpenRouter', 'Cloudflare Workers AI', 'Fast Router'];
 
 const providerThemes: Record<ProviderName, { className: string; legendClass: string; savedClass: string; icon: string; color: string; glow: string }> = {
   Groq: { className: 'ef-provider-groq', legendClass: 'ef-legend-groq', savedClass: 'ef-saved-score-groq', icon: 'G', color: 'linear-gradient(90deg,#f56c32,#ffb15a)', glow: 'rgba(255,122,49,.32)' },
   OpenRouter: { className: 'ef-provider-openrouter', legendClass: 'ef-legend-openrouter', savedClass: 'ef-saved-score-openrouter', icon: '⬡', color: 'linear-gradient(90deg,#546eff,#a179ff)', glow: 'rgba(102,112,255,.34)' },
-  OrcaRouter: { className: 'ef-provider-orcarouter', legendClass: 'ef-legend-orcarouter', savedClass: 'ef-saved-score-orcarouter', icon: 'O', color: 'linear-gradient(90deg,#168eaf,#55e3f5)', glow: 'rgba(57,209,240,.30)' },
+  'Cloudflare Workers AI': { className: 'ef-provider-cloudflare', legendClass: 'ef-legend-cloudflare', savedClass: 'ef-saved-score-cloudflare', icon: 'C', color: 'linear-gradient(90deg,#f6821f,#ffb15a)', glow: 'rgba(246,130,31,.30)' },
   'Fast Router': { className: 'ef-provider-fast-router', legendClass: 'ef-legend-fast-router', savedClass: 'ef-saved-score-fast-router', icon: 'F', color: 'linear-gradient(90deg,#38865b,#88ee9d)', glow: 'rgba(95,226,132,.28)' },
 };
 
@@ -529,7 +561,6 @@ export default function Home() {
             </div>
             {featuredComparison ? (
               <div className={`ef-winner-reason ${featuredComparison.isTie ? 'ef-winner-reason-tie' : ''}`} role="status">
-                {featuredComparison.isCloseCall && <strong className="ef-close-call-flag">{featuredComparison.closeCallFlag}</strong>}
                 {featuredComparison.isTie && <strong className="ef-tie-flag">TIE</strong>}
                 <p><strong>Winner Reason:</strong> {featuredComparison.reason}</p>
               </div>
@@ -894,7 +925,6 @@ export default function Home() {
                             </div>
                             {comparison ? (
                               <div className={`ef-winner-reason ${comparison.isTie ? 'ef-winner-reason-tie' : ''}`} role="status">
-                                {comparison.isCloseCall && <strong className="ef-close-call-flag">{comparison.closeCallFlag}</strong>}
                                 {comparison.isTie && <strong className="ef-tie-flag">TIE</strong>}
                                 <p><strong>Winner Reason:</strong> {comparison.reason}</p>
                               </div>
@@ -927,7 +957,7 @@ export default function Home() {
                 </tr>
               </thead>
               <tbody>
-                {displayedBenchmarkModels.map((model) => {
+                {displayedBenchmarkModels.filter((m) => m.provider !== 'Cloudflare Workers AI').map((model) => {
                   return (
                     <tr key={model.modelKey} className="border-b border-white/[0.06] last:border-0">
                       <td className="px-5 py-4">
@@ -950,7 +980,7 @@ export default function Home() {
                 <p className="text-xs text-white/45">Higher is better · average of saved runs</p>
               </div>
               <div className="ef-horizontal-score-chart mt-5">
-                {displayedBenchmarkModels.map((item) => {
+                {displayedBenchmarkModels.filter((m) => m.provider !== 'Cloudflare Workers AI').map((item) => {
                   const theme = providerTheme(item.provider);
                   const score = item.average_score === null ? null : Number(item.average_score);
                   return (
@@ -963,7 +993,7 @@ export default function Home() {
                   </div>
                   );
                 })}
-                {!displayedBenchmarkModels.some((item) => item.average_score !== null) && <p className="ef-horizontal-score-empty">No saved scores to chart yet.</p>}
+                {!displayedBenchmarkModels.filter((m) => m.provider !== 'Cloudflare Workers AI').some((item) => item.average_score !== null) && <p className="ef-horizontal-score-empty">No saved scores to chart yet.</p>}
               </div>
               <p className="mt-3 text-xs text-white/35">Average score out of 100 from saved runs</p>
             </div>

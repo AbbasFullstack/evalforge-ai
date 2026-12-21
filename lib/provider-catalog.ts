@@ -1,7 +1,7 @@
 import { fetchWithCredentialFallback } from './provider-credentials.mjs';
 import { normalizeProviderModels } from './provider-model-filter.mjs';
 
-export const allowedProviders = ['Groq', 'OpenRouter', 'OrcaRouter', 'Fast Router'] as const;
+export const allowedProviders = ['Groq', 'OpenRouter', 'Cloudflare Workers AI', 'Fast Router'] as const;
 export type ProviderName = (typeof allowedProviders)[number];
 export type DiscoverableProvider = ProviderName;
 export type ProviderModel = { id: string; name: string; isFree: boolean };
@@ -47,13 +47,12 @@ const configurations: Record<DiscoverableProvider, ProviderConfig> = {
     discoveryUsesBearer: false,
     maxTokensField: 'max_tokens',
   },
-  OrcaRouter: {
-    provider: 'OrcaRouter',
-    endpoint: 'https://api.orcarouter.ai/v1/chat/completions',
-    modelsEndpoint: 'https://api.orcarouter.ai/v1/models',
-    keyName: 'ORCAROUTER_API_KEY',
-    fallbackKeyName: 'ORCAROUTER_API_KEY_2',
-    keyNames: ['ORCAROUTER_API_KEY', 'ORCAROUTER_API_KEY_2'],
+  'Cloudflare Workers AI': {
+    provider: 'Cloudflare Workers AI',
+    endpoint: `https://api.cloudflare.com/client/v4/accounts/${process.env.CLOUDFLARE_ACCOUNT_ID}/ai/v1/chat/completions`,
+    modelsEndpoint: `https://api.cloudflare.com/client/v4/accounts/${process.env.CLOUDFLARE_ACCOUNT_ID}/ai/v1/models`,
+    keyName: 'CLOUDFLARE_API_TOKEN',
+    keyNames: ['CLOUDFLARE_API_TOKEN'],
     discoveryUsesBearer: true,
     maxTokensField: 'max_tokens',
   },
@@ -113,6 +112,17 @@ async function fetchProviderModels(provider: DiscoverableProvider): Promise<Prov
   const credentials = configuredKeys(config);
   if (!credentials.some(Boolean)) {
     return unavailable(provider, `No API key is configured. Add ${config.keyNames.join(' or ')} to the server environment.`);
+  }
+
+  if (provider === 'Cloudflare Workers AI') {
+    if (!process.env.CLOUDFLARE_ACCOUNT_ID) {
+      return unavailable(provider, 'No account ID is configured. Add CLOUDFLARE_ACCOUNT_ID to the server environment.');
+    }
+    return { provider, available: true, reason: null, models: [
+      { id: '@cf/meta/llama-3.1-8b-instruct', name: 'Llama 3.1 8B Instruct', isFree: true },
+      { id: '@cf/meta/llama-3.3-70b-instruct-fp8-fast', name: 'Llama 3.3 70B Instruct', isFree: true },
+      { id: '@cf/qwen/qwen2.5-coder-32b-instruct', name: 'Qwen2.5 Coder 32B', isFree: true },
+    ] };
   }
 
   try {
